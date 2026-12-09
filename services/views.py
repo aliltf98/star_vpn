@@ -402,7 +402,7 @@ class AppSignupView(APIView):
             {
                 "id": p.id,
                 "title": p.title,
-                "price": p.price,
+                "price": f"{int(p.price):,}",
                 "duration_days": p.duration_days,
                 "volume_gb": p.volume_gb
             }
