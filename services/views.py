@@ -10,14 +10,130 @@ from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from packaging import version as pkg_version
 
 from .PanelManager import PanelManager
 from .serializers import *
-from account.models import UserProfile
 from main.models import MainPlansLayout
 from market.models import Order, UserSubscription, MarketerProfile
-from .models import Connection, ServiceProfile
+from .models import *
 from .serializers import AppSignupSerializer
+
+
+class CheckStatusView(APIView):
+    def get(self, request, username=None, osx=None, osv=None):
+        # پشتیبانی از دریافت پارامترها هم از طریق URL و هم Query Params
+        username = username or request.query_params.get('username')
+        osx = (osx or request.query_params.get('osx', '')).strip().lower()
+        osv = (osv or request.query_params.get('osv', '0.0.0')).strip()
+        device_id = request.query_params.get('device_id', '').strip()
+
+        if not username:
+            return Response({"error": "Username is required"}, status=status.HTTP_400_BAD_REQUEST)
+
+        # ۱. بررسی مسدود بودن دستگاه کاربر
+        if device_id:
+            is_device_blocked = Connection.objects.filter(
+                service_profile__profile__profile__username=username,
+                device_id=device_id,
+                is_blocked=True
+            ).exists()
+
+            if is_device_blocked:
+                return Response({
+                    "status": "action_required",
+                    "type": "blocked",
+                    "title": "Device Access Restricted",
+                    "description": "This device has been blocked by the account administrator. Please manage your active sessions or contact support.",
+                    "link": "https://baham.cloud/en/dashboard"
+                }, status=status.HTTP_200_OK)
+
+        # ۲. بررسی وضعیت حجم و زمان اشتراک در پنل مرزبان
+        panel_info = PanelManager.get_user_info(username)
+        if not panel_info:
+            return Response({
+                "status": "action_required",
+                "type": "expired",
+                "title": "Account Not Found",
+                "description": "No active service profile was found for your account. Please activate a subscription plan to continue.",
+                "link": "https://baham.cloud/en/dashboard"
+            }, status=status.HTTP_200_OK)
+
+        account_status = panel_info.get('status', 'active')
+        data_limit = panel_info.get('data_limit', 0) or 0
+        used_traffic = panel_info.get('used_traffic', 0) or 0
+        expire_timestamp = panel_info.get('expire') or 0
+        now_timestamp = int(time.time())
+
+        is_volume_depleted = (data_limit > 0 and used_traffic >= data_limit)
+        is_time_expired = (expire_timestamp > 0 and now_timestamp >= expire_timestamp)
+        is_inactive = (account_status in ['expired', 'limited', 'disabled'])
+
+        if is_volume_depleted or is_time_expired or is_inactive:
+            return Response({
+                "status": "action_required",
+                "type": "expired",
+                "title": "Subscription Expired or Depleted",
+                "description": "Your data allowance has been used up or your subscription period has ended. Please renew your plan to restore access.",
+                "link": "https://baham.cloud/en/dashboard"
+            }, status=status.HTTP_200_OK)
+
+        # ۳. بررسی انتشار نسخه جدید اپلیکیشن بر اساس پلتفرم (osx)
+        platform_map = {
+            'a': AppVersion.AppTypes.ANDROID,
+            'android': AppVersion.AppTypes.ANDROID,
+            'i': AppVersion.AppTypes.IOS,
+            'ios': AppVersion.AppTypes.IOS,
+            'w': AppVersion.AppTypes.WINDOWS,
+            'windows': AppVersion.AppTypes.WINDOWS,
+            'm': AppVersion.AppTypes.MAC,
+            'mac': AppVersion.AppTypes.MAC,
+            'macos': AppVersion.AppTypes.MAC,
+            'l': AppVersion.AppTypes.LINUX,
+            'linux': AppVersion.AppTypes.LINUX,
+        }
+
+        mapped_type = platform_map.get(osx)
+        if mapped_type:
+            latest_app = AppVersion.objects.filter(type=mapped_type).order_by('-created_at').first()
+            if latest_app and self._is_newer_version(latest_app.version, osv):
+                # تعیین لینک پیش‌فرض بر اساس پلتفرم در صورت خالی بودن لینک در دیتابیس
+                default_links = {
+                    AppVersion.AppTypes.ANDROID: "https://play.google.com/store/apps/details?id=com.baham.cloud",
+                    AppVersion.AppTypes.WINDOWS: "https://apps.microsoft.com/",
+                }
+                final_link = latest_app.download_link or default_links.get(mapped_type, "https://baham.cloud/en/pages/3/")
+
+                return Response({
+                    "status": "action_required",
+                    "type": "update",
+                    "is_force": latest_app.is_force,
+                    "title": f"New Update Available (v{latest_app.version})",
+                    "description": "A newer version of Baham Cloud is available with performance improvements and security enhancements. Please update your app.",
+                    "link": final_link
+                }, status=status.HTTP_200_OK)
+
+        # ۴. همه‌چیز عادی است
+        return Response({
+            "status": "ok",
+            "type": "normal",
+            "title": "Service Active",
+            "description": "Your subscription is active and your application is up to date.",
+            "link": ""
+        }, status=status.HTTP_200_OK)
+
+    def _is_newer_version(self, server_ver, client_ver):
+        """مقایسه استاندارد نسخه‌ها (مثلاً 2.1.10 در برابر 2.1.2)"""
+        try:
+            # حذف بخش build number در صورت وجود (مثلاً تبدیل 2.1.0+2 به 2.1.0)
+            clean_server = server_ver.split('+')[0].strip()
+            clean_client = client_ver.split('+')[0].strip()
+            return pkg_version.parse(clean_server) > pkg_version.parse(clean_client)
+        except Exception:
+            return server_ver.strip() != client_ver.strip()
+
+
+
 
 
 class Signup(APIView):

@@ -59,3 +59,28 @@ class Connection(models.Model):
 
     def __str__(self):
         return f"{self.model_name} ({self.device_id})"
+
+
+class AppVersion(models.Model):
+    class AppTypes(models.TextChoices):
+        ANDROID = 'a', 'android'
+        IOS = 'i', 'ios'
+        WINDOWS = 'w', 'windows'
+        MAC = 'm', 'mac'
+        LINUX = 'l', 'linux'
+
+    version = models.CharField(max_length=20)
+    type = models.CharField(max_length=10, choices=AppTypes.choices)
+    download_link = models.URLField(
+        max_length=500,
+        default="https://baham.cloud/en/pages/3/",
+        help_text="لینک گوگل‌پلی، مایکروسافت استور یا صفحه دانلود سایت"
+    )
+    is_force = models.BooleanField(default=False, verbose_name="اجباری بودن آپدیت")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.get_type_display()} : {self.version}"

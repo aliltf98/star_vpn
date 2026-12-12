@@ -2,6 +2,7 @@ from django.urls import path
 from .views import *
 
 urlpatterns = [
+    path('api/v1/check-status/<str:username>/<str:osx>/<str:osv>/', CheckStatusView.as_view(), name='check_status'),
     path('api/v1/signup/', Signup.as_view(), name='signup'),
     path('api/v1/app-signup/', AppSignupView.as_view(), name='app_signup'),
     path('api/v1/signin/', Signin.as_view(), name='signin'),
