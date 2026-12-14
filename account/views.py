@@ -27,7 +27,7 @@ from services.models import ServiceProfile
 
 
 def register(request):
-    # دریافت پارامتر next از URL (برای متد GET) یا از فرم (برای متد POST)
+    # Retrieve the 'next' parameter from URL (GET) or form data (POST)
     next_url = request.POST.get('next') or request.GET.get('next')
 
     if request.method == 'POST':
@@ -36,13 +36,13 @@ def register(request):
         pass1 = request.POST.get('pass1')
         client_ip = get_client_ip(request)
 
-        # تعیین مقصد نهایی پس از ورود یا ثبت‌نام موفق
+        # Determine the final destination after successful login or registration
         redirect_target = next_url if next_url else '/'
 
         if regtype == "signin":
-            # بررسی مسدود بودن IP کاربر قبل از هر اقدامی
+            # Check if the user's IP is blocked before proceeding
             if is_client_blocked(ip_address=client_ip):
-                messages.error(request, 'دسترسی شما به دلیل تلاش‌های ناموفق مکرر مسدود شده است.')
+                messages.error(request, 'Your access has been blocked due to multiple failed login attempts.')
                 return redirect(f"{request.path}?next={next_url}" if next_url else 'register')
 
             user = None
@@ -60,14 +60,14 @@ def register(request):
             if user is None:
                 just_blocked = register_failed_login(ip_address=client_ip)
                 if just_blocked:
-                    messages.error(request, 'IP شما به دلیل ۵ بار وارد کردن رمز اشتباه مسدود شد.')
+                    messages.error(request, 'Your IP has been blocked after 5 failed password attempts.')
                 else:
-                    messages.error(request, 'حساب کاربری یا کلمه عبور اشتباه است')
+                    messages.error(request, 'Invalid username or password.')
                 return redirect(f"{request.path}?next={next_url}" if next_url else 'register')
             else:
                 reset_failed_attempts(ip_address=client_ip)
                 login(request, user)
-                messages.success(request, "ورود با موفقیت انجام شد.")
+                messages.success(request, "Logged in successfully.")
                 return redirect(redirect_target)
 
         elif regtype == "signup":
@@ -75,15 +75,15 @@ def register(request):
             phone_number = request.POST.get('number', '').strip()
 
             if User.objects.filter(username=username).exists():
-                messages.error(request, "این حساب کاربری قبلا ساخته شده")
+                messages.error(request, "This username is already taken.")
                 return redirect(f"{request.path}?next={next_url}" if next_url else 'register')
 
             if phone_number.isdigit() and UserProfile.objects.filter(phone_number=phone_number).exists():
-                messages.error(request, "این شماره تلفن قبلا ثبت شده است")
+                messages.error(request, "This phone number is already registered.")
                 return redirect(f"{request.path}?next={next_url}" if next_url else 'register')
 
             if pass1 != pass2:
-                messages.error(request, "رمز ها همخوانی ندارند")
+                messages.error(request, "Passwords do not match.")
                 return redirect(f"{request.path}?next={next_url}" if next_url else 'register')
 
             user = User.objects.create_user(username=username, password=pass1)
@@ -92,9 +92,9 @@ def register(request):
                 phone_number=int(phone_number) if phone_number.isdigit() else None,
             )
 
-            # ورود خودکار کاربر پس از ثبت‌نام
+            # Automatically log in the user after registration
             login(request, user)
-            messages.success(request, 'حساب کاربری شما با موفقیت ساخته شد')
+            messages.success(request, 'Your account has been created successfully.')
             return redirect(redirect_target)
 
         else:
@@ -106,7 +106,7 @@ def register(request):
 def signout(request):
     try:
         logout(request)
-        messages.error(request, "با موفقیت خارج شدید")
+        messages.error(request, "You have been logged out successfully.")
     except Exception as e:
         messages.error(request, str(e))
         print(e)
@@ -134,13 +134,13 @@ def humanbytes(B):
 
 def subscription(request):
     username = request.user.username
-    # ۱. بررسی لاگین بودن کاربر
+    # 1. Check if the user is authenticated
     if not request.user.is_authenticated:
         return render(request, "subscription.html", {
             "require_login": True
         })
 
-    # ۲. بررسی وجود کاربر در دیتابیس جنگو
+    # 2. Check if the user exists in the Django database
     try:
         target_user = User.objects.get(username=username)
     except User.DoesNotExist:
@@ -148,13 +148,13 @@ def subscription(request):
             "user_not_found": True
         })
 
-    # ۳. بررسی دسترسی (فقط خود کاربر یا Superuser اجازه مشاهده دارند)
+    # 3. Check access permissions (only the user or a superuser can view)
     if request.user != target_user and not request.user.is_superuser:
         return render(request, "subscription.html", {
             "permission_denied": True
         })
 
-    # ۴. دریافت اطلاعات از پنل
+    # 4. Fetch information from the panel
     panel_info = PanelManager.get_user_info(username)
 
     if not panel_info:
@@ -198,33 +198,33 @@ def dashboard_view(request):
     user = request.user
     context = {}
 
-    # گرفتن پروفایل کاربری برای بررسی نقش
+    # Get user profile to check role
     user_profile = getattr(user, 'profile', None)
     user_type = user_profile.type if user_profile else UserProfile.UserType.REGULAR
 
-    # اضافه کردن لیست تمام پلن‌ها به context برای استفاده در مودال «افزودن کاربر»
+    # Add all plans to context for the "Add User" modal
     context['available_plans'] = MainPlansLayout.objects.all()
 
-    # ==================== ۱. پنل ادمین کل ==================== #
+    # ==================== 1. Super Admin Dashboard ==================== #
     if user_type == UserProfile.UserType.ADMIN or user.is_superuser:
         context['user_role'] = 'admin'
 
-        # ادمین‌ها نیز پروفایل فروشندگی/مالی خود را دارند
+        # Admins also have their own marketer/financial profile
         marketer_profile = getattr(user, 'marketer_profile', None)
         context['marketer_profile'] = marketer_profile
 
-        # لیست تمامی فروشندگان همراه با شمارش تعداد کاربران زیرمجموعه
+        # List of all sellers along with their referred user counts
         marketers_list = MarketerProfile.objects.annotate(
             referred_count=Count('referred_users')
         ).select_related('user')
         context['marketers_list'] = marketers_list
 
-        # ۱۰ نفر از آخرین کاربران ثبت‌شده کل پلتفرم
+        # Top 10 most recently registered users across the entire platform
         all_profiles = UserProfile.objects.select_related('profile', 'referred_by__user').order_by('-profile__date_joined')[:10]
         all_system_users = []
         for item in all_profiles:
             active_sub = item.profile.subscriptions.filter(is_active=True).first() if hasattr(item.profile, 'subscriptions') else None
-            plan_title = active_sub.plan.title if (active_sub and hasattr(active_sub, 'plan')) else 'بدون پلن فعال'
+            plan_title = active_sub.plan.title if (active_sub and hasattr(active_sub, 'plan')) else 'No active plan'
 
             all_system_users.append({
                 'user': item.profile,
@@ -234,11 +234,11 @@ def dashboard_view(request):
             })
         context['all_system_users'] = all_system_users
 
-        # آمار برای چارت دایره‌ای (تعداد کل کاربران عادی و فروشندگان)
+        # Pie chart statistics (total regular users and marketers)
         context['total_regular_users'] = UserProfile.objects.filter(type=UserProfile.UserType.REGULAR).count()
         context['total_marketers_count'] = MarketerProfile.objects.count()
 
-        # محاسبه داده‌های نمودار خطی فروش کل سیستم
+        # Calculate overall system sales line chart data
         sales_chart_data = (
             Order.objects.filter(status=Order.StatusChoices.COMPLETED)
             .annotate(month=TruncMonth('created_at'))
@@ -248,13 +248,13 @@ def dashboard_view(request):
         )
         context['sales_chart_data'] = list(sales_chart_data)
 
-    # ==================== ۲. پنل فروشنده (Seller) ==================== #
+    # ==================== 2. Seller Dashboard ==================== #
     elif user_type == UserProfile.UserType.SELLER and hasattr(user, 'marketer_profile'):
         marketer = user.marketer_profile
         context['user_role'] = 'seller'
         context['marketer_profile'] = marketer
 
-        # ۱۰ نفر از آخرین کاربران ثبت‌شده‌ی زیرمجموعه این فروشنده
+        # Top 10 most recently registered users referred by this seller
         referred_users = marketer.referred_users.select_related('profile').annotate(
             calculated_renewal_count=Count(
                 'profile__orders',
@@ -270,13 +270,13 @@ def dashboard_view(request):
             enriched_referred_users.append({
                 'profile': ref.profile,
                 'renewal_count': ref.calculated_renewal_count,
-                'active_plan': active_plan.plan.title if (active_plan and hasattr(active_plan, 'plan')) else 'بدون پلن فعال'
+                'active_plan': active_plan.plan.title if (active_plan and hasattr(active_plan, 'plan')) else 'No active plan'
             })
 
         context['referred_users'] = enriched_referred_users
         referred_user_users = [ref['profile'] for ref in enriched_referred_users]
 
-        # محاسبه داده‌های نمودار فروش اختصاصی فروشنده
+        # Calculate seller-specific sales line chart data
         sales_chart_data = (
             Order.objects.filter(user__in=referred_user_users, status=Order.StatusChoices.COMPLETED)
             .annotate(month=TruncMonth('created_at'))
@@ -286,7 +286,7 @@ def dashboard_view(request):
         )
         context['sales_chart_data'] = list(sales_chart_data)
 
-    # ==================== ۳. پنل کاربر عادی (Regular) ==================== #
+    # ==================== 3. Regular User Dashboard ==================== #
     else:
         context['user_role'] = 'regular'
 
@@ -349,7 +349,7 @@ def profile_view(request):
             marketer_profile.bank_name = request.POST.get('bank_name')
             marketer_profile.save()
 
-        messages.success(request, 'اطلاعات پروفایل با موفقیت به‌روزرسانی شد.')
+        messages.success(request, 'Profile information updated successfully.')
         return redirect('profile')
 
     context = {
@@ -388,7 +388,7 @@ def new_user(request):
 
         marketer = getattr(request.user, 'marketer_profile', None)
 
-        # تعیین نام کاربری نهایی و معرف
+        # Determine final username and referring marketer
         if user_type == 'regular' and marketer:
             final_username = f"{marketer.code}_{input_username}"
             referred_by_marketer = marketer
@@ -396,15 +396,15 @@ def new_user(request):
             final_username = input_username
             referred_by_marketer = None
 
-        # ۱. بررسی تکراری نبودن نام کاربری نهایی
+        # 1. Check for duplicate final username
         if User.objects.filter(username=final_username).exists():
-            messages.error(request, 'این نام کاربری قبلاً در سیستم ثبت شده است.')
+            messages.error(request, 'This username is already registered in the system.')
             return redirect('new_user')
 
-        # ۲. بررسی تکراری نبودن کد معرف (فقط برای ادمین در صورت ساخت فروشنده/ادمین جدید)
+        # 2. Check for duplicate promo code (admins only when creating a seller/admin)
         if user_type in ['seller', 'admin'] and promo_code and is_real_admin:
             if MarketerProfile.objects.filter(code=promo_code).exists():
-                messages.error(request, 'این کد معرف (Promo Code) قبلاً ثبت شده است. لطفاً کد دیگری وارد کنید.')
+                messages.error(request, 'This promo code is already in use. Please choose another one.')
                 return redirect('new_user')
 
         try:
@@ -424,14 +424,14 @@ def new_user(request):
 
             expire_timestamp = int(time.time()) + (plan_duration_days * 86400)
 
-            # بررسی اعتبار کیف پول (برای فروشنده یا ادمینی که مارکتر است)
+            # Check wallet credit limit (for sellers or admins with marketer profiles)
             if marketer and selected_plan:
                 projected_balance = marketer.wallet_balance - plan_price
                 if projected_balance < -7000000:
-                    messages.error(request, 'سقف مجاز بدهی کیف پول شما تکمیل شده است.')
+                    messages.error(request, 'Your wallet debt limit has been reached.')
                     return redirect('new_user')
 
-            # ۳. ایجاد کاربر در پنل مرزبان با نام کاربری نهایی
+            # 3. Create user in the Marzban panel
             marzban_response = PanelManager.create_user(
                 username=final_username,
                 data_limit_gb=plan_volume,
@@ -439,16 +439,16 @@ def new_user(request):
             )
 
             if not marzban_response:
-                messages.error(request, 'خطا در ارتباط با پنل مرزبان؛ کاربر ایجاد نشد.')
+                messages.error(request, 'Error communicating with the panel; user was not created.')
                 return redirect('new_user')
 
-            # ۴. ایجاد کاربر در دیتابیس محلی جنگو
+            # 4. Create user in the local Django database
             user = User.objects.create_user(
                 username=final_username,
                 password=password
             )
 
-            # تنظیم سطوح دسترسی
+            # Set user permissions
             if user_type == 'admin':
                 user.is_superuser = True
                 user.is_staff = True
@@ -456,7 +456,7 @@ def new_user(request):
                 user.is_staff = has_dashboard_access
             user.save()
 
-            # ۵. ساخت پروفایل‌های مرتبط بر اساس نوع کاربر
+            # 5. Create associated profiles based on user type
             if user_type in ['admin', 'seller'] and is_real_admin:
                 final_code = promo_code if promo_code else f"CODE_{input_username}"
                 MarketerProfile.objects.create(
@@ -472,7 +472,7 @@ def new_user(request):
                 referred_by=referred_by_marketer
             )
 
-            # ۶. ثبت سفارش و اشتراک برای کاربر عادی در صورت داشتن پلن
+            # 6. Create order and subscription for regular users with a selected plan
             if selected_plan and user_type == 'regular':
                 expire_dt = datetime.datetime.fromtimestamp(expire_timestamp, tz=datetime.timezone.utc)
                 subscription_url = marzban_response.get('subscription_url')
@@ -502,12 +502,12 @@ def new_user(request):
                     subscription_url=subscription_url
                 )
 
-            messages.success(request, 'کاربر جدید و تنظیمات مربوطه با موفقیت ایجاد شدند.')
+            messages.success(request, 'New user and associated settings created successfully.')
             return redirect('dashboard')
 
         except Exception as e:
             print("Error in new_user view:", e)
-            messages.error(request, f'خطا در ایجاد کاربر: {e}')
+            messages.error(request, f'Error creating user: {e}')
 
     return redirect('dashboard')
 
@@ -535,11 +535,11 @@ def dashboard_wallet(request):
                     gateway_name=gateway_name,
                     ref_id=f"WLT-{uuid.uuid4().hex[:8].upper()}"
                 )
-                messages.success(request, f'کیف پول شما با موفقیت به مبلغ {amount:,} تومان شارژ شد.')
+                messages.success(request, f'Your wallet has been topped up with {amount:,} Tomans.')
             else:
-                messages.error(request, 'مبلغ وارد شده باید بزرگتر از صفر باشد.')
+                messages.error(request, 'The entered amount must be greater than zero.')
         except ValueError:
-            messages.error(request, 'لطفاً یک عدد معتبر وارد کنید.')
+            messages.error(request, 'Please enter a valid number.')
 
         return redirect('dashboard_wallet')
 
@@ -561,7 +561,7 @@ def dashboard_subscription(request):
     context = {
         'target_user': user.username,
         'status': panel_info.get('status', 'active') if panel_info else 'active',
-        'data_limit': humanbytes(panel_info.get('data_limit', 0)) if panel_info else 'نامحدود',
+        'data_limit': humanbytes(panel_info.get('data_limit', 0)) if panel_info else 'Unlimited',
         'used_traffic': humanbytes(panel_info.get('lifetime_used_traffic', 0)) if panel_info else '0',
         'expire': panel_info.get('expire'),
         'note': panel_info.get('note', ''),
@@ -614,10 +614,10 @@ def select_plan_order(request, plan_id):
 
         messages.success(
             request,
-            f'سفارش پلن {plan.title} با موفقیت ثبت شد. می‌توانید فرایند پرداخت یا تسویه را تکمیل کنید.'
+            f'Order for plan "{plan.title}" has been placed. You can now proceed with payment or settlement.'
         )
         return redirect('dashboard_wallet')
 
     except MainPlansLayout.DoesNotExist:
-        messages.error(request, 'پلن مورد نظر یافت نشد.')
+        messages.error(request, 'The selected plan was not found.')
         return redirect('new_service_order')
