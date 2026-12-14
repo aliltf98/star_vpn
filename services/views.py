@@ -4,20 +4,30 @@ import urllib.parse
 import re
 import time
 import datetime
+import traceback
+
 from django.contrib.auth import authenticate, update_session_auth_hash
 from django.db import transaction
 from rest_framework import status
+from rest_framework.authentication import TokenAuthentication, SessionAuthentication
 from rest_framework.authtoken.models import Token
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from packaging import version as pkg_version
 
-from .PanelManager import PanelManager
-from .serializers import *
+from account.models import UserProfile
+from account.security import (
+    get_client_ip,
+    is_client_blocked,
+    register_failed_login,
+    reset_failed_attempts,
+)
 from main.models import MainPlansLayout
 from market.models import Order, UserSubscription, MarketerProfile
+from .PanelManager import PanelManager
 from .models import *
-from .serializers import AppSignupSerializer
+from .serializers import *
 
 
 class CheckStatusView(APIView):
@@ -27,11 +37,22 @@ class CheckStatusView(APIView):
         osx = (osx or request.query_params.get('osx', '')).strip().lower()
         osv = (osv or request.query_params.get('osv', '0.0.0')).strip()
         device_id = request.query_params.get('device_id', '').strip()
+        client_ip = get_client_ip(request)
+
+        # ۰. بررسی مسدود بودن IP یا سیستم به دلیل تلاش‌های ناموفق ورود
+        if is_client_blocked(ip_address=client_ip, device_id=device_id):
+            return Response({
+                "status": "action_required",
+                "type": "blocked",
+                "title": "System Access Blocked",
+                "description": "Your IP address or device has been blocked due to multiple failed login attempts.",
+                "link": "https://baham.cloud/en/dashboard"
+            }, status=status.HTTP_200_OK)
 
         if not username:
             return Response({"error": "Username is required"}, status=status.HTTP_400_BAD_REQUEST)
 
-        # ۱. بررسی مسدود بودن دستگاه کاربر
+        # ۱. بررسی مسدود بودن دستگاه کاربر توسط مدیر اکانت
         if device_id:
             is_device_blocked = Connection.objects.filter(
                 service_profile__profile__profile__username=username,
@@ -97,7 +118,6 @@ class CheckStatusView(APIView):
         if mapped_type:
             latest_app = AppVersion.objects.filter(type=mapped_type).order_by('-created_at').first()
             if latest_app and self._is_newer_version(latest_app.version, osv):
-                # تعیین لینک پیش‌فرض بر اساس پلتفرم در صورت خالی بودن لینک در دیتابیس
                 default_links = {
                     AppVersion.AppTypes.ANDROID: "https://play.google.com/store/apps/details?id=com.baham.cloud",
                     AppVersion.AppTypes.WINDOWS: "https://apps.microsoft.com/",
@@ -123,9 +143,7 @@ class CheckStatusView(APIView):
         }, status=status.HTTP_200_OK)
 
     def _is_newer_version(self, server_ver, client_ver):
-        """مقایسه استاندارد نسخه‌ها (مثلاً 2.1.10 در برابر 2.1.2)"""
         try:
-            # حذف بخش build number در صورت وجود (مثلاً تبدیل 2.1.0+2 به 2.1.0)
             clean_server = server_ver.split('+')[0].strip()
             clean_client = client_ver.split('+')[0].strip()
             return pkg_version.parse(clean_server) > pkg_version.parse(clean_client)
@@ -133,14 +151,10 @@ class CheckStatusView(APIView):
             return server_ver.strip() != client_ver.strip()
 
 
-
-
-
 class Signup(APIView):
     def post(self, request):
         try:
             serializer = SignupSerializer(data=request.data)
-            print("SignUp API started")
             if serializer.is_valid():
                 v_data = serializer.validated_data
 
@@ -158,12 +172,12 @@ class Signup(APIView):
                     )
 
                 return Response({'message': "حساب کاربری با موفقیت ساخته شد"}, status=status.HTTP_201_CREATED)
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         except Exception as e:
             exc_type, exc_obj, exc_tb = sys.exc_info()
             fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
             print(exc_type, fname, exc_tb.tb_lineno)
-            print(1, e)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 class Signin(APIView):
@@ -171,8 +185,16 @@ class Signin(APIView):
         try:
             username = request.data.get('username')
             password = request.data.get('password')
-            device_id = request.data.get('device_id')
+            device_id = (request.data.get('device_id') or '').strip()
             model_name = request.data.get('model_name')
+            client_ip = get_client_ip(request)
+
+            # ۱. بررسی مسدود بودن IP یا دستگاه قبل از احراز هویت
+            if is_client_blocked(ip_address=client_ip, device_id=device_id):
+                return Response(
+                    {"message": "به دلیل تلاش‌های ناموفق مکرر، دسترسی این دستگاه و IP مسدود شده است."},
+                    status=status.HTTP_403_FORBIDDEN
+                )
 
             user = None
             if UserProfile.objects.filter(profile__username=username).exists():
@@ -181,23 +203,29 @@ class Signin(APIView):
                 usr = UserProfile.objects.get(phone_number=username)
                 user = authenticate(request, username=usr.profile.username, password=password)
 
+            # ۲. ثبت تلاش ناموفق در صورت اشتباه بودن رمز یا نام کاربری
             if not user:
-                return Response({"message": "نام کاربری یا رمز عبور اشتباه است"}, status=status.HTTP_401_UNAUTHORIZED)
+                just_blocked = register_failed_login(ip_address=client_ip, device_id=device_id)
+                if just_blocked:
+                    return Response(
+                        {"message": "حساب و دستگاه شما به دلیل ۵ بار ورود رمز اشتباه مسدود شد."},
+                        status=status.HTTP_403_FORBIDDEN
+                    )
+                return Response(
+                    {"message": "نام کاربری یا رمز عبور اشتباه است"},
+                    status=status.HTTP_401_UNAUTHORIZED
+                )
 
-            import traceback
+            # ۳. ریست کردن شمارنده خطا پس از ورود موفق
+            reset_failed_attempts(ip_address=client_ip, device_id=device_id)
+
             try:
                 target_username = str(user.username)
-                print(f" [DEBUG-LIVE] Sending username: {target_username}", flush=True)
-
                 panel_info = PanelManager.get_user_info(target_username)
-
             except Exception as e:
-                print("=" * 60, flush=True)
-                print(f"❌ [CRITICAL ERROR] Type: {type(e)} | Message: {str(e)}", flush=True)
-                print("🧰 [TRACEBACK START] - دقیقاً ببین ارور کجا متولد شده:")
                 traceback.print_exc()
-                print("=" * 60, flush=True)
                 return Response({"message": "خطای داخلی در پردازش اطلاعات پنل"}, status=500)
+
             if not panel_info:
                 return Response({
                     "message": "در حال حاضر ارتباط با سرور پنل برقرار نیست یا اکانت یافت نشد."
@@ -221,7 +249,6 @@ class Signin(APIView):
                         connection.model_name = model_name
                         connection.save()
 
-                    # اگر دستگاه در این اکانت مسدود شده بود، اجازه اتصال ندهیم
                     if connection.is_blocked:
                         return Response(
                             {"message": "دسترسی این دستگاه به این حساب کاربری مسدود شده است."},
@@ -288,10 +315,6 @@ class Signin(APIView):
 
 
 class UserVolumeStatus(APIView):
-    """
-    /api/v1/vpn-usage/<username>/
-    """
-
     def get(self, request, username):
         try:
             panel_info = PanelManager.get_user_info(username)
@@ -310,9 +333,12 @@ class UserVolumeStatus(APIView):
                 "remaining_bytes": remaining_bytes
             }, status=status.HTTP_200_OK)
 
-        except Exception as e:
-            return Response({"status": "error", "message": "Internal Server Error"},
-                            status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        except Exception:
+            return Response(
+                {"status": "error", "message": "Internal Server Error"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
 
 class UserProfileView(APIView):
     def get(self, request, username):
@@ -325,7 +351,6 @@ class UserProfileView(APIView):
             if not panel_info:
                 return Response({"error": "سرویس شما یافت نشد"}, status=status.HTTP_404_NOT_FOUND)
 
-            # دریافت آخرین اشتراک ثبت‌شده کاربر
             subscription = UserSubscription.objects.select_related('plan').filter(
                 user__username=username
             ).order_by('-start_date').first()
@@ -374,7 +399,6 @@ class UserProfileView(APIView):
                     "country": country
                 })
 
-            # آماده‌سازی اطلاعات اشتراک کاربر
             subscription_data = None
             if subscription:
                 subscription_data = {
@@ -401,6 +425,7 @@ class UserProfileView(APIView):
             print(exc_type, fname, exc_tb.tb_lineno)
             return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+
 class DeviceSessionView(APIView):
     def get(self, request, username):
         try:
@@ -422,10 +447,6 @@ class DeviceSessionView(APIView):
             return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
-from rest_framework.authentication import TokenAuthentication, SessionAuthentication
-from rest_framework.permissions import IsAuthenticated
-
-
 class ToggleBlockDeviceView(APIView):
     authentication_classes = [TokenAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticated]
@@ -435,7 +456,6 @@ class ToggleBlockDeviceView(APIView):
         if not device_id:
             return Response({"error": "Device ID is required"}, status=status.HTTP_400_BAD_REQUEST)
 
-        # پیدا کردن پروفایل سرویس کاربر لاگین‌شده
         target_username = request.data.get("username")
         if target_username and (request.user.is_staff or request.user.is_superuser):
             service_prof = ServiceProfile.objects.filter(profile__profile__username=target_username).first()
@@ -446,7 +466,6 @@ class ToggleBlockDeviceView(APIView):
             return Response({"error": "پروفایل سرویس یافت نشد"}, status=status.HTTP_404_NOT_FOUND)
 
         try:
-            # جستجو دقیقاً در دستگاه‌های همین اکانت
             connection = Connection.objects.get(service_profile=service_prof, device_id=device_id)
             connection.is_blocked = not connection.is_blocked
             connection.save()
@@ -485,6 +504,7 @@ class UpdateDeviceUsageView(APIView):
             print(e)
             return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+
 class ChangePasswordView(APIView):
     authentication_classes = [TokenAuthentication, SessionAuthentication]
     permission_classes = [IsAuthenticated]
@@ -496,10 +516,8 @@ class ChangePasswordView(APIView):
             user.set_password(serializer.validated_data['new_password'])
             user.save()
 
-            # حفظ نشست در صورت استفاده از مرورگر
             update_session_auth_hash(request, user)
 
-            # بازتولید توکن امنیتی برای اپلیکیشن موبایل
             Token.objects.filter(user=user).delete()
             new_token = Token.objects.create(user=user)
 
@@ -525,7 +543,16 @@ class AppSignupView(APIView):
             for p in plans
         ]
         return Response({"plans": plans_data}, status=status.HTTP_200_OK)
+
     def post(self, request):
+        client_ip = get_client_ip(request)
+        raw_device_id = (request.data.get('device_id') or '').strip()
+
+        if is_client_blocked(ip_address=client_ip, device_id=raw_device_id):
+            return Response({
+                "message": "دسترسی این دستگاه و IP مسدود شده است."
+            }, status=status.HTTP_403_FORBIDDEN)
+
         serializer = AppSignupSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -603,7 +630,6 @@ class AppSignupView(APIView):
                     if not marzban_res:
                         raise Exception("خطا در ارتباط با سرور زیرساخت جهت فعال‌سازی پلن رایگان.")
 
-                    # ثبت سفارش تکمیل‌شده با مبلغ صفر (جهت ثبت سابقه استفاده از طرح رایگان)
                     order = Order.objects.create(
                         user=user,
                         plan=plan,
@@ -626,7 +652,6 @@ class AppSignupView(APIView):
                         subscription_url=marzban_res.get('subscription_url')
                     )
 
-                    # استخراج کانفیگ‌ها برای ارسال مستقیم به اپلیکیشن
                     configs = self._extract_configs(marzban_res)
 
                     return Response({
@@ -678,7 +703,6 @@ class AppSignupView(APIView):
             )
 
     def _extract_configs(self, panel_info):
-        """تابع کمکی استخراج لینک‌های اتصال از پاسخ مرزبان"""
         links = panel_info.get('links', [])
         total_limit = panel_info.get('data_limit', 0)
         used_traffic = panel_info.get('used_traffic', 0)

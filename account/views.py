@@ -1,30 +1,30 @@
 import os
 import sys
+import uuid
+import datetime
+import time
 
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Count, Sum
+from django.db.models import Count, Sum, Q
 from django.db.models.functions import TruncMonth
-from market.models import *
-
 from django.contrib.auth.models import User
-from django.db.models import Q
-
-from account.models import UserProfile
-
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.shortcuts import render, redirect
-
-
-import datetime
-import time
 from django.utils import timezone
-from services.PanelManager import PanelManager  # ایمپورت پلتفرم مرزبان
+
+from account.models import UserProfile
+from account.security import (
+    get_client_ip,
+    is_client_blocked,
+    register_failed_login,
+    reset_failed_attempts,
+)
+from market.models import *
+from services.PanelManager import PanelManager
 from services.models import ServiceProfile
 
-
-# Create your views here.
 
 def register(request):
     # دریافت پارامتر next از URL (برای متد GET) یا از فرم (برای متد POST)
@@ -34,11 +34,17 @@ def register(request):
         regtype = request.POST.get('reg')
         username = request.POST.get('username', '').strip()
         pass1 = request.POST.get('pass1')
+        client_ip = get_client_ip(request)
 
         # تعیین مقصد نهایی پس از ورود یا ثبت‌نام موفق
         redirect_target = next_url if next_url else '/'
 
         if regtype == "signin":
+            # بررسی مسدود بودن IP کاربر قبل از هر اقدامی
+            if is_client_blocked(ip_address=client_ip):
+                messages.error(request, 'دسترسی شما به دلیل تلاش‌های ناموفق مکرر مسدود شده است.')
+                return redirect(f"{request.path}?next={next_url}" if next_url else 'register')
+
             user = None
             usr = None
 
@@ -52,10 +58,14 @@ def register(request):
                 user = authenticate(request, username=usr.profile.username, password=pass1)
 
             if user is None:
-                messages.error(request, 'حساب کاربری یا کلمه عبور اشتباه است')
-                # حفظ آدرس next در صورت بروز خطا
+                just_blocked = register_failed_login(ip_address=client_ip)
+                if just_blocked:
+                    messages.error(request, 'IP شما به دلیل ۵ بار وارد کردن رمز اشتباه مسدود شد.')
+                else:
+                    messages.error(request, 'حساب کاربری یا کلمه عبور اشتباه است')
                 return redirect(f"{request.path}?next={next_url}" if next_url else 'register')
             else:
+                reset_failed_attempts(ip_address=client_ip)
                 login(request, user)
                 messages.success(request, "ورود با موفقیت انجام شد.")
                 return redirect(redirect_target)
@@ -111,7 +121,7 @@ def humanbytes(B):
     TB = float(KB ** 4)
 
     if B < KB:
-        return '{0} {1}'.format(B,'Bytes' if 0 == B > 1 else 'Byte')
+        return '{0} {1}'.format(B, 'Bytes' if 0 == B > 1 else 'Byte')
     elif KB <= B < MB:
         return '{0:.2f} KB'.format(B / KB)
     elif MB <= B < GB:
@@ -182,6 +192,7 @@ def subscription(request):
 
     return render(request, "subscription.html", context)
 
+
 @login_required
 def dashboard_view(request):
     user = request.user
@@ -208,7 +219,7 @@ def dashboard_view(request):
         ).select_related('user')
         context['marketers_list'] = marketers_list
 
-        # [تغییر داده‌شده]: ۱۰ نفر از آخرین کاربران ثبت‌شده کل پلتفرم
+        # ۱۰ نفر از آخرین کاربران ثبت‌شده کل پلتفرم
         all_profiles = UserProfile.objects.select_related('profile', 'referred_by__user').order_by('-profile__date_joined')[:10]
         all_system_users = []
         for item in all_profiles:
@@ -243,7 +254,7 @@ def dashboard_view(request):
         context['user_role'] = 'seller'
         context['marketer_profile'] = marketer
 
-        # [تغییر داده‌شده]: ۱۰ نفر از آخرین کاربران ثبت‌شده‌ی زیرمجموعه این فروشنده
+        # ۱۰ نفر از آخرین کاربران ثبت‌شده‌ی زیرمجموعه این فروشنده
         referred_users = marketer.referred_users.select_related('profile').annotate(
             calculated_renewal_count=Count(
                 'profile__orders',
@@ -311,34 +322,27 @@ def dashboard_view(request):
 
     return render(request, 'dashboard/index.html', context)
 
+
 @login_required
 def profile_view(request):
     user = request.user
-    # دریافت یا ایجاد پروفایل کاربری
     profile = UserProfile.objects.get(profile=user)
-
-    # بررسی اینکه آیا کاربر مارکتر (فروشنده) هست یا خیر
-    # با توجه به related_name='marketer_profile'
     marketer_profile = getattr(user, 'marketer_profile', None)
 
     if request.method == 'POST':
-        # دریافت اطلاعات از فرم
         first_name = request.POST.get('first_name')
         last_name = request.POST.get('last_name')
         email = request.POST.get('email')
         phone_number = request.POST.get('phone_number')
 
-        # به‌روزرسانی اطلاعات مدل پیش‌فرض User
         user.first_name = first_name
         user.last_name = last_name
         user.email = email
         user.save()
 
-        # به‌روزرسانی اطلاعات UserProfile
         profile.phone_number = phone_number
         profile.save()
 
-        # اگر کاربر مارکتر بود، اطلاعات بانکی‌اش هم آپدیت شود
         if marketer_profile:
             marketer_profile.card_number = request.POST.get('card_number')
             marketer_profile.shaba_number = request.POST.get('shaba_number')
@@ -346,7 +350,7 @@ def profile_view(request):
             marketer_profile.save()
 
         messages.success(request, 'اطلاعات پروفایل با موفقیت به‌روزرسانی شد.')
-        return redirect('profile')  # نام آدرس (URL name) صفحه پروفایل خود را اینجا قرار دهید
+        return redirect('profile')
 
     context = {
         'profile': profile,
@@ -360,13 +364,13 @@ def profile_view(request):
 def new_user(request):
     user_profile = getattr(request.user, 'profile', None)
     is_real_admin = request.user.is_superuser or (
-            user_profile and user_profile.type == UserProfile.UserType.ADMIN
+        user_profile and user_profile.type == UserProfile.UserType.ADMIN
     )
 
     if request.method == 'GET':
         context = {
             'available_plans': MainPlansLayout.objects.all(),
-            'is_admin': is_real_admin,  # ارسال وضعیت ادمین بودن به قالب
+            'is_admin': is_real_admin,
         }
         return render(request, 'dashboard/partials/new_user.html', context)
 
@@ -379,7 +383,6 @@ def new_user(request):
         plan_id = request.POST.get('plan_id')
         has_dashboard_access = request.POST.get('has_dashboard_access') == 'true'
 
-        # اگر کاربر ادمین واقعی باشد، نوع ارسالی را می‌خوانیم، در غیر این صورت اجباراً regular است
         user_type = request.POST.get('user_type', 'regular') if is_real_admin else 'regular'
         promo_code = request.POST.get('promo_code', '').strip() if is_real_admin else ''
 
@@ -416,7 +419,8 @@ def new_user(request):
 
             plan_volume = selected_plan.volume_gb if selected_plan else 10
             plan_duration_days = selected_plan.duration_days if (
-                    selected_plan and hasattr(selected_plan, 'duration_days')) else 30
+                selected_plan and hasattr(selected_plan, 'duration_days')
+            ) else 30
 
             expire_timestamp = int(time.time()) + (plan_duration_days * 86400)
 
@@ -461,7 +465,6 @@ def new_user(request):
                     wallet_balance=0
                 )
 
-            # ساخت UserProfile با مدل جدید
             UserProfile.objects.create(
                 profile=user,
                 phone_number=phone_number,
@@ -485,8 +488,9 @@ def new_user(request):
                     gateway_name='market'
                 )
 
-                marketer.wallet_balance -= plan_price
-                marketer.save()
+                if marketer:
+                    marketer.wallet_balance -= plan_price
+                    marketer.save()
 
                 UserSubscription.objects.create(
                     user=user,
@@ -512,11 +516,7 @@ def new_user(request):
 @transaction.atomic
 def dashboard_wallet(request):
     user = request.user
-
-    # تضمین داشتن پروفایل مارکتر/کیف پول برای تمامی کاربران (ادمین، فروشنده، عادی)
-    marketer_profile = MarketerProfile.objects.get(
-        user=user,
-    )
+    marketer_profile = MarketerProfile.objects.get(user=user)
 
     if request.method == 'POST':
         try:
@@ -524,16 +524,14 @@ def dashboard_wallet(request):
             gateway_name = request.POST.get('gateway_name', Order.GatewayChoices.ZARINPAL)
 
             if amount > 0:
-                # افزایش موجودی کیف پول (اگر منفی باشد، بدهی کسر/تسویه می‌شود)
                 marketer_profile.wallet_balance += amount
                 marketer_profile.save()
 
-                # ثبت تراکنش با درگاه انتخابی کاربر
                 Order.objects.create(
                     user=user,
                     plan_price=amount,
                     final_amount=amount,
-                    status=Order.StatusChoices.COMPLETED,  # یا PENDING بر اساس منطق اتصال به درگاه واقعی
+                    status=Order.StatusChoices.COMPLETED,
                     gateway_name=gateway_name,
                     ref_id=f"WLT-{uuid.uuid4().hex[:8].upper()}"
                 )
@@ -545,13 +543,12 @@ def dashboard_wallet(request):
 
         return redirect('dashboard_wallet')
 
-    # لیست تراکنش‌ها
     transactions = Order.objects.filter(user=user).order_by('-created_at')
 
     context = {
         'marketer_profile': marketer_profile,
         'transactions': transactions,
-        'gateway_choices': Order.GatewayChoices.choices,  # ارسال انتخاب درگاه‌ها به قالب
+        'gateway_choices': Order.GatewayChoices.choices,
     }
     return render(request, 'dashboard/partials/dashboard_wallet.html', context)
 
@@ -559,9 +556,6 @@ def dashboard_wallet(request):
 @login_required
 def dashboard_subscription(request):
     user = request.user
-    user_profile = getattr(user, 'profile', None)
-
-    # دریافت اطلاعات پنل مرزبان مشابه منطق قبلی
     panel_info = PanelManager.get_user_info(user.username)
 
     context = {
@@ -593,7 +587,6 @@ def dashboard_subscription(request):
 
 @login_required
 def new_service_order(request):
-    # نمایش لیست پلن‌ها برای سفارش سرویس جدید
     plans = MainPlansLayout.objects.all()
     context = {
         'available_plans': plans
@@ -606,12 +599,9 @@ def new_service_order(request):
 def select_plan_order(request, plan_id):
     try:
         plan = MainPlansLayout.objects.get(id=plan_id)
-
-        # بررسی اینکه آیا این اولین سفارش کاربر است یا خیر
         is_first = not Order.objects.filter(user=request.user, status=Order.StatusChoices.COMPLETED).exists()
 
-        # ایجاد سفارش با وضعیت PENDING (در انتظار پرداخت)
-        order = Order.objects.create(
+        Order.objects.create(
             user=request.user,
             plan=plan,
             plan_price=plan.price,
@@ -622,8 +612,10 @@ def select_plan_order(request, plan_id):
             gateway_name=Order.GatewayChoices.MARKET
         )
 
-        messages.success(request,
-                         f'سفارش پلن {plan.title} با موفقیت ثبت شد. می‌توانید فرایند پرداخت یا تسویه را تکمیل کنید.')
+        messages.success(
+            request,
+            f'سفارش پلن {plan.title} با موفقیت ثبت شد. می‌توانید فرایند پرداخت یا تسویه را تکمیل کنید.'
+        )
         return redirect('dashboard_wallet')
 
     except MainPlansLayout.DoesNotExist:
