@@ -231,8 +231,11 @@ class Signin(APIView):
                     "message": "Unable to connect to the panel server or account not found."
                 }, status=status.HTTP_502_BAD_GATEWAY)
 
-            if panel_info.get('status') != 'active':
-                return Response({"message": "Your account is inactive or expired."}, status=status.HTTP_403_FORBIDDEN)
+            if panel_info.get('status') == 'disabled':
+                return Response(
+                    {"message": "Your account has been disabled by the administrator."},
+                    status=status.HTTP_403_FORBIDDEN
+                )
 
             token, _ = Token.objects.get_or_create(user=user)
 
