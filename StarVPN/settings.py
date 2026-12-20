@@ -17,12 +17,8 @@ from django_ckeditor_5.fields import CKEditor5Field
 
 LOGIN_URL = reverse_lazy('register')
 
-
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = 'django-insecure-21e&12_10q7t!r@o)l_(5y0sn++f2rk^@!tf4%smijs$g^bi%-'
@@ -30,18 +26,28 @@ SECRET_KEY = 'django-insecure-21e&12_10q7t!r@o)l_(5y0sn++f2rk^@!tf4%smijs$g^bi%-
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False
 
-ALLOWED_HOSTS = ['85.198.13.88', '127.0.0.1', 'localhost', 'baham.cloud', 'www.baham.help']
+ALLOWED_HOSTS = [
+    '85.198.13.88',
+    '127.0.0.1',
+    'localhost',
+    'baham.cloud',
+    'www.baham.cloud',
+    'www.baham.help',
+]
+
 CSRF_TRUSTED_ORIGINS = [
-    'http://85.198.13.88', 'http://85.198.13.88:8000', 
-    'http://127.0.0.1', 'http://127.0.0.1:8000', 
+    'http://85.198.13.88', 'http://85.198.13.88:8000',
+    'http://127.0.0.1', 'http://127.0.0.1:8000',
     'http://localhost', 'http://localhost:8000',
     'https://baham.cloud', 'https://www.baham.cloud',
-    'http://baham.cloud', 'http://www.baham.cloud'
+    'http://baham.cloud', 'http://www.baham.cloud',
 ]
+
 # OxaPay Payment Gateway Settings
-OXAPAY_MERCHANT_KEY = "CLEUEL-3BV209-T15WRA-KMSMKI"  # کلید مرچنت ارسال‌شده
-OXAPAY_RETURN_URL = "https://yourdomain.com/market/payment/complete/"
-OXAPAY_CALLBACK_URL = "https://yourdomain.com/market/oxapay/webhook/"
+OXAPAY_MERCHANT_KEY = "CLEUEL-3BV209-T15WRA-KMSMKI"
+OXAPAY_RETURN_URL = "https://baham.cloud/market/payment/complete/"
+OXAPAY_CALLBACK_URL = "https://baham.cloud/market/oxapay/webhook/"
+
 # WALLET
 WALLET_TON = "UQAZPvjnh7O42YujyT8_5SDKfpgm542xoI9eZhYIo5Jf0jsh"
 WALLET_ETHEREUM = "0x7E6DD69460b059a4DC323a39D940AdBa9Bea8f1F"
@@ -49,6 +55,7 @@ WALLET_BNB = "0x7E6DD69460b059a4DC323a39D940AdBa9Bea8f1F"
 WALLET_TRON = "TX8uk7reHhydGU3pXZRFvzoBVoZs6X5QUa"
 WALLET_BITCOIN = "bc1qf46h7c6gt8z5wjklqjtevjgwzymfet0af8d2kn"
 WALLET_USDT_TRC20 = WALLET_TRON
+
 # Application definition
 
 INSTALLED_APPS = [
@@ -59,6 +66,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.contrib.humanize',
     'account',
     'main',
     'services',
@@ -84,8 +92,7 @@ ROOT_URLCONF = 'StarVPN.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [BASE_DIR / 'templates']
-        ,
+        'DIRS': [BASE_DIR / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -93,7 +100,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'django.template.context_processors.i18n',
-                'context_processors.load_context'
+                'context_processors.load_context',
             ],
         },
     },
@@ -103,27 +110,28 @@ WSGI_APPLICATION = 'StarVPN.wsgi.application'
 
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
-if DEBUG == True:
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
-        }
+
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.mysql',
+        'NAME': 'bahamncp_db',
+        'USER': 'bahamncp_db',
+        'PASSWORD': 'Admin@123+ltf',
+        'HOST': 'localhost',
+        'PORT': '3306',
+        'OPTIONS': {
+            'charset': 'utf8mb4',
+        },
     }
-else:
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.mysql',
-            'NAME': 'bahamncp_db',
-            'USER': 'bahamncp_db',
-            'PASSWORD': 'Admin@123+ltf',
-            'HOST': 'localhost',
-            'PORT': '3306',
-            'OPTIONS': {
-                'charset': 'utf8mb4',
-            },
-        }
-    }
+}
+
+# Django REST Framework Settings
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+}
 
 # Password validation
 # https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
@@ -164,15 +172,16 @@ USE_TZ = True
 LOCALE_PATHS = [
     os.path.join(BASE_DIR, 'locale'),
 ]
+
 STATIC_URL = '/static/'
-STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
+STATIC_ROOT = '/home/bahamncp/public_html/static'
 
 STATICFILES_DIRS = [
     os.path.join(BASE_DIR, 'static'),
 ]
 
 MEDIA_URL = '/media/'
-MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+MEDIA_ROOT = '/home/bahamncp/app/star_vpn/media'
 
 customColorPalette = [
     {'color': 'hsl(4, 90%, 58%)', 'label': 'Red'},
@@ -182,7 +191,6 @@ customColorPalette = [
     {'color': 'hsl(231, 48%, 48%)', 'label': 'Indigo'},
     {'color': 'hsl(207, 90%, 54%)', 'label': 'Blue'},
     {'color': 'hsl(39, 67%, 62%)', 'label': 'gold'},
-
 ]
 
 CKEDITOR_5_CONFIGS = {
@@ -259,16 +267,19 @@ CKEDITOR_5_CONFIGS = {
                     "attributes": True,
                     "classes": True,
                     "styles": True,
-                }
+                },
             ]
         }
     }
 }
+
 MY_CUSTOM_PROXY = {
     'http': 'http://m0k@vE6Vpqz22:K0oRx@aoNfz22@vidaonline.ir:110',
     'https': 'http://m0k@vE6Vpqz22:K0oRx@aoNfz22@vidaonline.ir:110',
 }
+
 MODELTRANSLATION_FIELD_MAPPING = {
     CKEditor5Field: 'django.db.models.TextField',
 }
+
 MODELTRANSLATION_CUSTOM_FIELDS = ('CKEditor5Field',)
