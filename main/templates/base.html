@@ -1,3 +1,5 @@
+{# main/templates/base.html #}
+
 {% load static %}
 {% load i18n %}
 {% get_current_language as LANGUAGE_CODE %}
@@ -6,7 +8,7 @@
 <head>
     <title>{% block title %}{% endblock title %}</title>
     <meta charset="utf-8"/>
-    <meta name="enamad" content="27202968" />  
+    <meta name="enamad" content="27202968"/>
     <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"/>
     <link rel="stylesheet" href="{% static 'css/main.css' %}"/>
     <link rel="stylesheet" href="{% static 'css/swiper-bundle.min.css' %}"/>
@@ -44,6 +46,9 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            overflow: visible !important;
+            position: relative;
+            z-index: 100 !important;
         }
 
         #nav .links li {
@@ -100,26 +105,164 @@
             border-radius: 10px !important;
         }
 
-        .language-switcher-form {
+
+        /* ===== Custom Glass Language Dropdown ===== */
+        .lang-dropdown {
+            position: relative;
             display: inline-block;
             margin: 0 10px;
         }
 
-        .language-select {
+        .lang-dropdown-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
             background: rgba(255, 255, 255, 0.05) !important;
             color: var(--accent-gold) !important;
             border: 1px solid rgba(255, 255, 255, 0.2) !important;
             border-radius: 8px !important;
-            padding: 4px 10px !important;
+            padding: 5px 12px !important;
             font-size: 0.85rem !important;
-            cursor: pointer;
+            font-family: inherit;
             height: auto !important;
-            outline: none;
+            line-height: 1.4 !important;
+            cursor: pointer;
+            box-shadow: none !important;
+            transition: all 0.25s ease;
         }
 
-        .language-select option {
-            background: #1e272e !important;
-            color: #ffffff !important;
+        .lang-dropdown-btn:hover {
+            background: rgba(255, 255, 255, 0.1) !important;
+            border-color: var(--accent-gold) !important;
+        }
+
+        .lang-dropdown-arrow {
+            font-size: 0.65rem;
+            transition: transform 0.25s ease;
+        }
+
+        .lang-dropdown.open .lang-dropdown-arrow {
+            transform: rotate(180deg);
+        }
+
+        .lang-dropdown-menu {
+            position: absolute;
+            top: calc(100% + 6px);
+            inset-inline-end: 0;
+            min-width: 115px;
+            background: rgba(22, 29, 36, 0.96);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(223, 177, 91, 0.35);
+            border-radius: 10px;
+            padding: 4px;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-6px);
+            transition: all 0.2s ease;
+        }
+
+        .lang-dropdown.open .lang-dropdown-menu {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+        }
+
+        .lang-dropdown-item {
+            display: block;
+            width: 100%;
+            text-align: start;
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            color: rgba(255, 255, 255, 0.85) !important;
+            padding: 7px 12px !important;
+            height: auto !important;
+            line-height: 1.4 !important;
+            font-size: 0.85rem !important;
+            border-radius: 6px !important;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .lang-dropdown-item:hover {
+            background: rgba(223, 177, 91, 0.16) !important;
+            color: var(--accent-gold) !important;
+        }
+
+        .lang-dropdown-item.active {
+            background: rgba(223, 177, 91, 0.22) !important;
+            color: var(--accent-gold) !important;
+            font-weight: 700;
+        }
+
+        /* ===== Glass Toast Messages ===== */
+        .toast-container {
+            position: fixed;
+            top: 20px;
+            inset-inline-end: 20px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 360px;
+            width: calc(100% - 40px);
+        }
+
+        .glass-toast {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 16px;
+            background: rgba(22, 29, 36, 0.88);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-inline-start: 4px solid var(--accent-gold);
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+            color: #ffffff;
+            font-size: 0.9rem;
+            font-family: Vazir, sans-serif;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+
+        .glass-toast.toast-success {
+            border-inline-start-color: #2ecc71;
+        }
+
+        .glass-toast.toast-error,
+        .glass-toast.toast-danger {
+            border-inline-start-color: #ff6b6b;
+        }
+
+        .glass-toast.toast-warning {
+            border-inline-start-color: #f1c40f;
+        }
+
+        .glass-toast.closing {
+            opacity: 0;
+            transform: translateY(-10px);
+        }
+
+        .glass-toast-close {
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            color: rgba(255, 255, 255, 0.65) !important;
+            font-size: 1.25rem !important;
+            line-height: 1 !important;
+            padding: 0 4px !important;
+            height: auto !important;
+            cursor: pointer;
+            transition: color 0.2s ease;
+        }
+
+        .glass-toast-close:hover {
+            color: var(--accent-gold) !important;
         }
 
         .intro-logo {
@@ -168,15 +311,18 @@
 </head>
 <body class="is-preload">
 {% block default_messages %}
-    {% for message in messages %}
-        <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert" id="message"
-             style="position: absolute;z-index: 999 !important;margin: 27px;backdrop-filter: blur(8px);background-color: #8a8a8a1c; width: fit-content">
-            <strong style="color: white">{{ message }}</strong>
-            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
-                <span class="fas fa-window-close" aria-hidden="true"></span>
-            </button>
+    {% if messages %}
+        <div class="toast-container" id="toast-container">
+            {% for message in messages %}
+                <div class="glass-toast toast-{{ message.tags }}" role="alert">
+                    <span>{{ message }}</span>
+                    <button type="button" class="glass-toast-close" aria-label="Close" onclick="closeGlassToast(this)">
+                        &times;
+                    </button>
+                </div>
+            {% endfor %}
         </div>
-    {% endfor %}
+    {% endif %}
 {% endblock default_messages %}
 
 <script src="{% static 'js/jquery.min.js' %}"></script>
@@ -199,7 +345,8 @@
                 style="border-color: transparent; border-radius: 16px; transition: all 0.5s ease-in-out">{% trans "Enter your information." %}</h3>
         {% elif '/checkout' in request.path %}
             <h3 class="logo"
-                style="border-color: transparent; border-radius: 16px; transition: all 0.5s ease-in-out">{% block plan_header %}{% endblock plan_header %}</h3>
+                style="border-color: transparent; border-radius: 16px; transition: all 0.5s ease-in-out">
+                {% block plan_header %}{% endblock plan_header %}</h3>
         {% else %}
             {% if user.is_authenticated %}
                 <a style="font-family: Vazir; border-color: rgba(120,120,120,0.77); border-radius: 16px; transition: all 0.5s ease-in-out; backdrop-filter: blur(8px)"
@@ -234,21 +381,37 @@
 
         <ul class="icons alt" style="display: flex; align-items: center;">
             <li>
-                <form action="{% url 'set_language' %}" method="post" class="language-switcher-form" id="lang-form">
+                <form action="{% url 'set_language' %}" method="post" id="lang-form" style="margin: 0;">
                     {% csrf_token %}
                     <input name="next" type="hidden" id="lang-next-url" value="">
+                    <input name="language" type="hidden" id="lang-input-value" value="">
 
-                    <select name="language" onchange="submitLanguageForm(this.value);" class="language-select">
-                        {% get_current_language as CURRENT_LANG %}
-                        {% get_available_languages as LANGUAGES %}
-                        {% get_language_info_list for LANGUAGES as languages_list %}
-                        {% for lang in languages_list %}
-                            <option value="{{ lang.code }}"
-                                    {% if lang.code == CURRENT_LANG or CURRENT_LANG|slice:":2" == lang.code %}selected{% endif %}>
-                                {{ lang.name_local|title }}
-                            </option>
-                        {% endfor %}
-                    </select>
+                    {% get_current_language as CURRENT_LANG %}
+                    {% get_available_languages as LANGUAGES %}
+                    {% get_language_info_list for LANGUAGES as languages_list %}
+
+                    <div class="lang-dropdown" id="lang-dropdown">
+                        <button type="button" class="lang-dropdown-btn" id="lang-dropdown-btn">
+                <span>
+                    {% for lang in languages_list %}
+                        {% if lang.code == CURRENT_LANG or CURRENT_LANG|slice:":2" == lang.code %}
+                            {{ lang.name_local|title }}
+                        {% endif %}
+                    {% endfor %}
+                </span>
+                            <span class="lang-dropdown-arrow">&#9662;</span>
+                        </button>
+
+                        <div class="lang-dropdown-menu">
+                            {% for lang in languages_list %}
+                                <button type="button"
+                                        class="lang-dropdown-item {% if lang.code == CURRENT_LANG or CURRENT_LANG|slice:":2" == lang.code %}active{% endif %}"
+                                        onclick="submitLanguageForm('{{ lang.code }}')">
+                                    {{ lang.name_local|title }}
+                                </button>
+                            {% endfor %}
+                        </div>
+                    </div>
                 </form>
             </li>
 
@@ -279,7 +442,11 @@
 
     {% endblock body %}
     <div id="copyright" style="font-family: Vazir">
-        <a referrerpolicy='origin' target='_blank' href='https://trustseal.enamad.ir/?id=9234126&Code=B6HL2HkwAkckTpy9TwWzHBQyNx6reHFd'><img referrerpolicy='origin' src='https://trustseal.enamad.ir/logo.aspx?id=9234126&Code=B6HL2HkwAkckTpy9TwWzHBQyNx6reHFd' alt='' style='cursor:pointer' code='B6HL2HkwAkckTpy9TwWzHBQyNx6reHFd'></a>
+        <a referrerpolicy='origin' target='_blank'
+           href='https://trustseal.enamad.ir/?id=9234126&Code=B6HL2HkwAkckTpy9TwWzHBQyNx6reHFd'><img
+                referrerpolicy='origin'
+                src='https://trustseal.enamad.ir/logo.aspx?id=9234126&Code=B6HL2HkwAkckTpy9TwWzHBQyNx6reHFd' alt=''
+                style='cursor:pointer' code='B6HL2HkwAkckTpy9TwWzHBQyNx6reHFd'></a>
         <ul>
             <li>{{ MainF.description|safe }}</li>
         </ul>
@@ -291,7 +458,6 @@
         let validLangs = ['fa', 'en'];
         let pathSegments = currentPath.split('/').filter(Boolean);
 
-        // جایگزینی پیشوند زبان در آدرس فعلی
         if (pathSegments.length > 0 && validLangs.includes(pathSegments[0])) {
             pathSegments[0] = targetLang;
         } else {
@@ -303,11 +469,49 @@
             newPath += window.location.search;
         }
 
-        // مقداردهی آدرس دقیق زبان جدید در فیلد next
+        const form = document.getElementById('lang-form');
         document.getElementById('lang-next-url').value = newPath;
+        document.getElementById('lang-input-value').value = targetLang;
+        form.submit();
+    }
 
-        // ارسال فرم استاندارد جنگو
-        document.getElementById('lang-form').submit();
+    // باز و بسته کردن منوی زبان (سازگار با دسکتاپ و موبایل)
+    document.addEventListener('click', function (e) {
+        const btn = e.target.closest('.lang-dropdown-btn');
+        if (btn) {
+            e.preventDefault();
+            e.stopPropagation();
+            const dropdown = btn.closest('.lang-dropdown');
+            dropdown.classList.toggle('open');
+            return;
+        }
+
+        document.querySelectorAll('.lang-dropdown.open').forEach(function (dd) {
+            if (!dd.contains(e.target)) {
+                dd.classList.remove('open');
+            }
+        });
+    });
+
+    // بسته شدن خودکار پیام‌ها بعد از ۶ ثانیه
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.glass-toast').forEach(function (toast) {
+            setTimeout(function () {
+                toast.classList.add('closing');
+                setTimeout(function () {
+                    toast.remove();
+                }, 300);
+            }, 6000);
+        });
+    });
+
+    function closeGlassToast(btn) {
+        const toast = btn.closest('.glass-toast');
+        if (!toast) return;
+        toast.classList.add('closing');
+        setTimeout(function () {
+            toast.remove();
+        }, 300);
     }
 </script>
 

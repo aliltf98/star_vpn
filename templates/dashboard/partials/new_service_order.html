@@ -1,53 +1,429 @@
+{# templates/dashboard/partials/new_service_order.html #}
 {% extends 'dashboard/base_panel.html' %}
 {% load static %}
 
-{% block title %}سفارش سرویس جدید{% endblock %}
+{% block title %}سفارش و تمدید سرویس{% endblock %}
+
+{% block extra_head %}
+<style>
+.ai-settings-range {
+    background-image: linear-gradient(
+        to left,
+        #465fff 0%,
+        #465fff var(--range-progress, 0%),
+        transparent var(--range-progress, 0%),
+        transparent 100%
+    ) !important;
+}
+    .dpb-tier-card {
+        border-width: 2px;
+    }
+    .dpb-tier-card.tier-card-active {
+        border-color: #465fff !important;
+        background-color: rgba(70, 95, 255, 0.12) !important;
+        box-shadow: 0 0 0 2px rgba(70, 95, 255, 0.25), 0 6px 16px rgba(70, 95, 255, 0.15) !important;
+        transform: translateY(-2px);
+    }
+    .dpb-price-strike {
+        text-decoration: line-through;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="space-y-6">
-    <div class="flex justify-between items-center">
+<div class="mx-auto space-y-6" style="max-width: 960px;">
+    <!-- هدر صفحه -->
+    <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h2 class="text-xl font-bold text-gray-800 dark:text-white">انتخاب و سفارش پلن جدید</h2>
-            <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">لطفاً پلن مورد نظر خود را انتخاب کنید تا به صفحه پرداخت و کیف پول هدایت شوید.</p>
+            <h2 class="text-xl font-bold text-gray-800 dark:text-white">ساخت و سفارش پلن اختصاصی</h2>
+            <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                سطح سرویس، حجم، مدت‌زمان و تعداد دستگاه را تنظیم کنید و قیمت نهایی را لحظه‌ای ببینید.
+            </p>
         </div>
-    </div>
-
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {% if available_plans %}
-            {% for plan in available_plans %}
-                <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-6 shadow-sm flex flex-col justify-between transition-all hover:shadow-md">
-                    <div>
-                        <div class="flex justify-between items-center mb-4">
-                            <h3 class="text-lg font-bold text-gray-800 dark:text-white">{{ plan.name }}</h3>
-                            <span class="px-2.5 py-1 text-xs font-medium bg-brand-50 text-brand-600 rounded-full dark:bg-sky-500/15 dark:text-white/60">
-                                {{ plan.duration_days }} روزه
-                            </span>
-                        </div>
-                        <p class="text-2xl font-extrabold text-brand-600 dark:text-brand-400 mb-4">
-                            {{ plan.price }} <span class="text-xs font-normal text-gray-500">تومان</span>
-                        </p>
-                        <ul class="space-y-2 text-sm text-gray-600 dark:text-gray-300 mb-6">
-                            <li class="flex items-center gap-2">
-                                <svg class="w-4 h-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                                حجم اختصاصی: {{ plan.volume_gb }} گیگابایت
-                            </li>
-                            <li class="flex items-center gap-2">
-                                <svg class="w-4 h-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                                مدت زمان اعتبار: {{ plan.duration_days }} روز
-                            </li>
-                        </ul>
-                    </div>
-                    <a href="{% url 'select_plan_order' plan.id %}" 
-                       class="w-full py-3 bg-brand-500 hover:bg-brand-600 text-white rounded-xl text-center text-sm font-medium transition-colors shadow-sm">
-                        انتخاب و ادامه خرید
-                    </a>
-                </div>
-            {% endfor %}
-        {% else %}
-            <div class="col-span-full text-center py-12 text-gray-500 dark:text-gray-400">
-                هیچ پلنی برای سفارش موجود نیست.
+        {% if marketer %}
+            <div class="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm shadow-theme-xs dark:border-gray-700 dark:bg-gray-800">
+                <span class="text-gray-500 dark:text-gray-400">موجودی کیف پول:</span>
+                <strong dir="ltr" class="ms-1 font-bold {% if marketer.wallet_balance < 0 %}text-red-500 dark:text-red-400{% else %}text-green-600 dark:text-green-400{% endif %}">
+                    {{ marketer.wallet_balance|default:"0" }}
+                </strong>
+                <span class="text-xs text-gray-400">تومان</span>
+                <span class="block text-[11px] text-gray-400 mt-0.5">سقف بدهی مجاز: 1,000,000- تومان</span>
             </div>
         {% endif %}
     </div>
+
+    <!-- انتخاب کاربر هدف (فقط برای ادمین و فروشنده) -->
+    {% if is_admin or is_seller %}
+        <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-xs dark:border-gray-700 dark:bg-gray-800">
+            <label for="target-user-select" class="block text-sm font-semibold text-gray-800 dark:text-white mb-2">
+                انتخاب کاربر جهت خرید یا تمدید اشتراک:
+            </label>
+            <select id="target-user-select"
+                    onchange="window.location.href='?user_id=' + this.value"
+                    class="h-11 w-full rounded-[10px] border border-gray-300 bg-white px-4 text-sm text-gray-800 outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                {% for u in selectable_users %}
+                    <option value="{{ u.id }}" {% if u.id == target_user.id %}selected{% endif %}>
+                        {{ u.username }} {% if u.id == request.user.id %}(حساب خودم){% endif %}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+    {% endif %}
+
+    <!-- فرم اصلی پلن‌ساز -->
+    <form method="POST" id="dash-plan-form" class="space-y-6">
+        {% csrf_token %}
+        <input type="hidden" name="target_user_id" value="{{ target_user.id }}">
+        <input type="hidden" name="tier" id="input-tier" value="">
+        <input type="hidden" name="volume_gb" id="input-volume" value="50">
+        <input type="hidden" name="duration_days" id="input-duration" value="30">
+        <input type="hidden" name="max_devices" id="input-devices" value="1">
+
+        <!-- وضعیت لودینگ / خطا -->
+        <div id="dpb-loading" class="rounded-2xl border border-gray-200 bg-white p-8 text-center text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
+            در حال بارگذاری تنظیمات پلن‌ها...
+        </div>
+        <div id="dpb-error" class="hidden rounded-2xl border border-red-300 bg-red-50 p-6 text-center text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400"></div>
+
+        <div id="dpb-content" class="hidden space-y-6">
+            <!-- ۱. انتخاب سطح پلن (Basic / Pro / Enterprise) -->
+            <div id="dpb-tiers" class="grid grid-cols-1 sm:grid-cols-3 gap-4"></div>
+
+            <!-- ۲. اسلایدرها -->
+            <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs space-y-6 dark:border-gray-700 dark:bg-gray-800">
+                <!-- حجم -->
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                            حجم بسته: <strong id="dpb-vol-display" class="text-brand-600 dark:text-brand-400 text-base">50 گیگابایت</strong>
+                        </span>
+                        <label id="dpb-vol-unlim-wrap" class="inline-flex items-center gap-2 cursor-pointer text-sm text-gray-600 dark:text-gray-300">
+                            <input type="checkbox" id="dpb-vol-unlim"
+                                   class="w-4 h-4 rounded border-gray-300 text-brand-500 dark:border-gray-700 dark:bg-gray-900">
+                            <span>حجم نامحدود</span>
+                        </label>
+                    </div>
+                    <input type="range" id="dpb-vol-slider" min="10" max="200" step="10" value="50"
+                           class="ai-settings-range">
+                    <div class="flex justify-between text-xs text-gray-400 mt-2">
+                        <span id="dpb-vol-min">10 گیگابایت</span>
+                        <span id="dpb-vol-max">200 گیگابایت</span>
+                    </div>
+                </div>
+
+                <!-- مدت زمان -->
+                <div class="pt-5 border-t border-gray-100 dark:border-gray-700">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                            مدت زمان: <strong id="dpb-dur-display" class="text-brand-600 dark:text-brand-400 text-base">30 روز</strong>
+                        </span>
+                        <label id="dpb-dur-unlim-wrap" class="inline-flex items-center gap-2 cursor-pointer text-sm text-gray-600 dark:text-gray-300">
+                            <input type="checkbox" id="dpb-dur-unlim"
+                                   class="w-4 h-4 rounded border-gray-300 text-brand-500 dark:border-gray-700 dark:bg-gray-900">
+                            <span>زمان نامحدود</span>
+                        </label>
+                    </div>
+                    <input type="range" id="dpb-dur-slider" min="7" max="120" step="1" value="30"
+                           class="ai-settings-range">
+                    <div class="flex justify-between text-xs text-gray-400 mt-2">
+                        <span id="dpb-dur-min">7 روز</span>
+                        <span id="dpb-dur-max">120 روز</span>
+                    </div>
+                    <div id="dpb-unlim-warning" class="hidden mt-3 rounded-lg border border-amber-500 bg-amber-50 px-3 py-2 text-xs text-amber-600 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-400">
+                        حداکثر مدت‌زمان برای بسته‌های حجم نامحدود <span id="dpb-max-unlim-days">30</span> روز است.
+                    </div>
+                </div>
+
+                <!-- تعداد دستگاه -->
+                <div class="pt-5 border-t border-gray-100 dark:border-gray-700">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                            تعداد دستگاه همزمان: <strong id="dpb-dev-display" class="text-brand-600 dark:text-brand-400 text-base">1 دستگاه</strong>
+                        </span>
+                    </div>
+                    <input type="range" id="dpb-dev-slider" min="1" max="10" step="1" value="1"
+                           class="ai-settings-range">
+                    <div class="flex justify-between text-xs text-gray-400 mt-2">
+                        <span id="dpb-dev-min">1</span>
+                        <span id="dpb-dev-max">10</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ۳. پیش‌نمایش وضعیت پس از خرید + روش پرداخت + جمع کل -->
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                <!-- پیش‌نمایش تمدید -->
+                <div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-theme-xs dark:border-gray-700 dark:bg-gray-800 flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-base font-semibold text-gray-800 dark:text-white mb-4">
+                            وضعیت اشتراک «{{ target_user.username }}» پس از فعال‌سازی
+                        </h3>
+                        <div class="space-y-4 text-sm">
+                            <div class="flex items-center justify-between rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900">
+                                <span class="text-gray-500 dark:text-gray-400">حجم کل جدید:</span>
+                                <strong id="dpb-preview-vol" class="text-gray-800 dark:text-white">-</strong>
+                            </div>
+                            <div class="flex items-center justify-between rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900">
+                                <span class="text-gray-500 dark:text-gray-400">مدت اعتبار جدید:</span>
+                                <strong id="dpb-preview-dur" class="text-gray-800 dark:text-white">-</strong>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- انتخاب روش پرداخت (بدون OxaPay) -->
+                    <div class="mt-5 pt-4 border-t border-gray-100 dark:border-gray-700">
+                        <label for="payment-method-select" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">روش پرداخت:</label>
+                        <select name="payment_method" id="payment-method-select"
+                                class="h-11 w-full rounded-[10px] border border-gray-300 bg-white px-4 text-sm text-gray-800 outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                            {% if marketer %}
+                                <option value="wallet" selected>کسر آنی از کیف پول (فعالسازی فوری)</option>
+                            {% endif %}
+                            {% if is_admin %}
+                                <option value="admin_free">ثبت رایگان / هدیه مدیریت</option>
+                            {% endif %}
+                            <option value="zarinpal" {% if not marketer %}selected{% endif %}>درگاه آنلاین زرین‌پال</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- باکس خلاصه و قیمت نهایی -->
+                <div class="rounded-2xl border border-brand-500 bg-brand-50/60 p-6 shadow-theme-xs dark:border-brand-500/20 dark:bg-gray-800 flex flex-col justify-between text-center">
+                    <div id="dpb-summary" class="pb-4 mb-4 border-b border-gray-200 dark:border-gray-700 text-sm font-semibold text-gray-800 dark:text-white"></div>
+
+                    <div class="space-y-4 my-6">
+                        <div id="dpb-discount-row" class="hidden flex items-center justify-center gap-3">
+                            <span id="dpb-discount-badge" class="rounded-full bg-green-50 border border-green-100 px-3 py-0.5 text-xs font-bold text-green-700 dark:border-green-500/20 dark:bg-green-500/15 dark:text-green-400"></span>
+                            <span id="dpb-original-price" class="dpb-price-strike text-sm text-gray-400"></span>
+                        </div>
+
+                        <div class="text-sm text-gray-500 dark:text-gray-400">مبلغ قابل پرداخت:</div>
+                        <div class="text-2xl font-bold text-brand-600 dark:text-brand-400">
+                            <span id="dpb-final-price">0</span>
+                            <span class="text-sm font-normal text-gray-500 dark:text-gray-400">تومان</span>
+                        </div>
+                    </div>
+
+                    <button type="submit"
+                            class="w-full py-3.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-bold text-sm shadow-theme-xs transition-all cursor-pointer">
+                        تایید و ثبت نهایی سفارش
+                    </button>
+                </div>
+            </div>
+        </div>
+    </form>
 </div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const CONFIG_URL = "{% url 'plan_builder_config' %}";
+    const CURRENT_VOL_GB = parseFloat("{{ current_data_gb|default:'0' }}") || 0;
+    const CURRENT_DAYS = parseInt("{{ current_remaining_days|default:'0' }}", 10) || 0;
+
+    let configData = null;
+    let selectedTier = null;
+
+    const elLoading = document.getElementById("dpb-loading");
+    const elError = document.getElementById("dpb-error");
+    const elContent = document.getElementById("dpb-content");
+    const elTiers = document.getElementById("dpb-tiers");
+
+    const volSlider = document.getElementById("dpb-vol-slider");
+    const volDisplay = document.getElementById("dpb-vol-display");
+    const volUnlim = document.getElementById("dpb-vol-unlim");
+    const volUnlimWrap = document.getElementById("dpb-vol-unlim-wrap");
+
+    const durSlider = document.getElementById("dpb-dur-slider");
+    const durDisplay = document.getElementById("dpb-dur-display");
+    const durUnlim = document.getElementById("dpb-dur-unlim");
+    const durUnlimWrap = document.getElementById("dpb-dur-unlim-wrap");
+    const durMaxLabel = document.getElementById("dpb-dur-max");
+    const unlimWarning = document.getElementById("dpb-unlim-warning");
+    const maxUnlimDaysSpan = document.getElementById("dpb-max-unlim-days");
+
+    const devSlider = document.getElementById("dpb-dev-slider");
+    const devDisplay = document.getElementById("dpb-dev-display");
+
+    const summaryEl = document.getElementById("dpb-summary");
+    const discountRow = document.getElementById("dpb-discount-row");
+    const discountBadge = document.getElementById("dpb-discount-badge");
+    const originalPriceEl = document.getElementById("dpb-original-price");
+    const finalPriceEl = document.getElementById("dpb-final-price");
+    const previewVolEl = document.getElementById("dpb-preview-vol");
+    const previewDurEl = document.getElementById("dpb-preview-dur");
+
+    const inputTier = document.getElementById("input-tier");
+    const inputVolume = document.getElementById("input-volume");
+    const inputDuration = document.getElementById("input-duration");
+    const inputDevices = document.getElementById("input-devices");
+
+    function formatNum(n) {
+        return Math.round(n).toLocaleString("fa-IR");
+    }
+
+    function updateRangeProgress(slider) {
+        const min = parseFloat(slider.min) || 0;
+        const max = parseFloat(slider.max) || 100;
+        const val = parseFloat(slider.value) || min;
+        const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+        slider.style.setProperty("--range-progress", `${pct}%`);
+    }
+
+    function selectTier(tier) {
+        selectedTier = tier;
+        inputTier.value = tier.slug;
+
+        document.querySelectorAll(".dpb-tier-card").forEach(card => {
+            card.classList.toggle("tier-card-active", card.dataset.slug === tier.slug);
+        });
+
+        volUnlimWrap.style.display = tier.allow_unlimited_volume ? "inline-flex" : "none";
+        if (!tier.allow_unlimited_volume) volUnlim.checked = false;
+
+        durUnlimWrap.style.display = tier.allow_unlimited_duration ? "inline-flex" : "none";
+        if (!tier.allow_unlimited_duration) durUnlim.checked = false;
+
+        updateUI();
+    }
+
+    function updateUI() {
+        if (!selectedTier || !configData) return;
+
+        const limits = configData.limits;
+        const isUnlimVol = volUnlim.checked;
+
+        volSlider.disabled = isUnlimVol;
+        volSlider.style.opacity = isUnlimVol ? "0.4" : "1";
+        volDisplay.textContent = isUnlimVol ? "نامحدود" : `${volSlider.value} گیگابایت`;
+
+        if (isUnlimVol) {
+            const maxDays = selectedTier.unlimited_volume_max_days || 30;
+            durUnlim.checked = false;
+            durUnlim.disabled = true;
+            durSlider.max = maxDays;
+            if (parseInt(durSlider.value, 10) > maxDays) durSlider.value = maxDays;
+            durMaxLabel.textContent = `${maxDays} روز`;
+            maxUnlimDaysSpan.textContent = maxDays;
+            unlimWarning.classList.remove("hidden");
+        } else {
+            durUnlim.disabled = false;
+            durSlider.max = limits.max_duration_days;
+            durMaxLabel.textContent = `${limits.max_duration_days} روز`;
+            unlimWarning.classList.add("hidden");
+        }
+
+        const isUnlimDur = durUnlim.checked;
+        durSlider.disabled = isUnlimDur;
+        durSlider.style.opacity = isUnlimDur ? "0.4" : "1";
+        durDisplay.textContent = isUnlimDur ? "نامحدود" : `${durSlider.value} روز`;
+
+        const devices = parseInt(devSlider.value, 10);
+        devDisplay.textContent = `${devices} دستگاه`;
+
+        updateRangeProgress(volSlider);
+        updateRangeProgress(durSlider);
+        updateRangeProgress(devSlider);
+
+        const volGb = isUnlimVol ? 0 : parseInt(volSlider.value, 10);
+        const durDays = isUnlimDur ? 0 : parseInt(durSlider.value, 10);
+
+        inputVolume.value = volGb;
+        inputDuration.value = durDays;
+        inputDevices.value = devices;
+
+        const volCost = isUnlimVol ? selectedTier.unlimited_volume_price : (volGb * selectedTier.price_per_gb);
+        const durCost = isUnlimDur ? selectedTier.unlimited_duration_price : (durDays * selectedTier.price_per_day);
+        const devCost = Math.max(0, devices - 1) * selectedTier.price_per_extra_device;
+        const originalPrice = selectedTier.base_price + volCost + durCost + devCost;
+
+        const discountRate = configData.user_discount ? configData.user_discount.rate : 0;
+        const finalPrice = Math.max(0, originalPrice - (originalPrice * discountRate) / 100);
+
+        if (discountRate > 0) {
+            discountRow.classList.remove("hidden");
+            discountBadge.textContent = `${discountRate}% تخفیف`;
+            originalPriceEl.textContent = `${formatNum(originalPrice)} تومان`;
+        } else {
+            discountRow.classList.add("hidden");
+        }
+
+        finalPriceEl.textContent = formatNum(finalPrice);
+
+        const volText = isUnlimVol ? "نامحدود" : `${volGb} گیگابایت`;
+        const durText = isUnlimDur ? "نامحدود" : `${durDays} روز`;
+        summaryEl.textContent = `نوع پلن: ${selectedTier.name} • حجم: ${volText} • مدت: ${durText} • ${devices} دستگاه`;
+
+        previewVolEl.textContent = isUnlimVol
+            ? "نامحدود"
+            : `${(CURRENT_VOL_GB + volGb).toFixed(1)} گیگابایت (${CURRENT_VOL_GB} فعلی + ${volGb} جدید)`;
+        previewDurEl.textContent = isUnlimDur
+            ? "نامحدود"
+            : `${CURRENT_DAYS + durDays} روز (${CURRENT_DAYS} فعلی + ${durDays} جدید)`;
+    }
+
+    fetch(CONFIG_URL, { credentials: "same-origin" })
+        .then(res => {
+            if (!res.ok) throw new Error("خطا در دریافت تنظیمات پلن.");
+            return res.json();
+        })
+        .then(data => {
+            configData = data;
+            if (!data.tiers || data.tiers.length === 0) {
+                elLoading.classList.add("hidden");
+                elError.textContent = "هیچ سطح پلن فعالی در پنل ادمین ثبت نشده است.";
+                elError.classList.remove("hidden");
+                return;
+            }
+
+            const l = data.limits;
+            volSlider.min = l.min_volume_gb;
+            volSlider.max = l.max_volume_gb;
+            volSlider.step = l.volume_step_gb || 10;
+            volSlider.value = Math.min(Math.max(50, l.min_volume_gb), l.max_volume_gb);
+            document.getElementById("dpb-vol-min").textContent = `${l.min_volume_gb} گیگابایت`;
+            document.getElementById("dpb-vol-max").textContent = `${l.max_volume_gb} گیگابایت`;
+
+            durSlider.min = l.min_duration_days;
+            durSlider.max = l.max_duration_days;
+            durSlider.value = Math.min(Math.max(30, l.min_duration_days), l.max_duration_days);
+            document.getElementById("dpb-dur-min").textContent = `${l.min_duration_days} روز`;
+            document.getElementById("dpb-dur-max").textContent = `${l.max_duration_days} روز`;
+
+            devSlider.min = l.min_devices;
+            devSlider.max = l.max_devices;
+            devSlider.value = l.min_devices;
+            document.getElementById("dpb-dev-min").textContent = l.min_devices;
+            document.getElementById("dpb-dev-max").textContent = l.max_devices;
+
+            elTiers.innerHTML = "";
+            data.tiers.forEach(tier => {
+                const card = document.createElement("div");
+                card.className = "dpb-tier-card relative cursor-pointer rounded-2xl border border-gray-200 bg-white p-5 text-center transition-all hover:shadow-theme-sm dark:border-gray-700 dark:bg-gray-800";
+                card.dataset.slug = tier.slug;
+                card.innerHTML = `
+                    ${tier.is_popular ? '<span class="absolute rounded-full bg-brand-500 px-2.5 py-0.5 text-[11px] font-bold text-white" style="top: -10px; left: 16px;">پیشنهادی</span>' : ''}
+                    <h3 class="text-lg font-bold text-gray-800 dark:text-white">${tier.name}</h3>
+                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">${tier.description || ''}</p>
+                `;
+                card.addEventListener("click", () => selectTier(tier));
+                elTiers.appendChild(card);
+            });
+
+            const defaultTier = data.tiers.find(t => t.is_popular) || data.tiers[0];
+            selectTier(defaultTier);
+
+            elLoading.classList.add("hidden");
+            elContent.classList.remove("hidden");
+        })
+        .catch(err => {
+            elLoading.classList.add("hidden");
+            elError.textContent = err.message;
+            elError.classList.remove("hidden");
+        });
+
+    [volSlider, durSlider, devSlider, volUnlim, durUnlim].forEach(el => {
+        el.addEventListener("input", updateUI);
+        el.addEventListener("change", updateUI);
+    });
+});
+</script>
 {% endblock %}

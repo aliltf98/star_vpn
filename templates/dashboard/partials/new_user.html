@@ -1,18 +1,44 @@
+{# templates/dashboard/partials/new_user.html #}
 {% extends 'dashboard/base_panel.html' %}
 {% load static %}
 
 {% block title %}افزودن کاربر جدید{% endblock %}
 
+{% block extra_head %}
+<style>
+.ai-settings-range {
+    background-image: linear-gradient(
+        to left,
+        #465fff 0%,
+        #465fff var(--range-progress, 0%),
+        transparent var(--range-progress, 0%),
+        transparent 100%
+    ) !important;
+}
+    .nu-tier-card {
+        border-width: 2px;
+    }
+    .nu-tier-card.tier-card-active {
+        border-color: #465fff !important;
+        background-color: rgba(70, 95, 255, 0.12) !important;
+        box-shadow: 0 0 0 2px rgba(70, 95, 255, 0.25), 0 6px 16px rgba(70, 95, 255, 0.15) !important;
+        transform: translateY(-2px);
+    }
+    .nu-price-strike {
+        text-decoration: line-through;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="mx-auto max-w-2xl">
-    <!-- کارت اصلی صفحه فرم -->
-    <div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 shadow-sm overflow-hidden p-6 md:p-8">
+<div class="mx-auto" style="max-width: 768px;">
+    <div class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 shadow-theme-xs overflow-hidden p-6 sm:p-8">
 
         <!-- هدر صفحه -->
-        <div class="flex items-center justify-between pb-6 mb-6 border-b border-gray-100 dark:border-gray-800">
+        <div class="flex flex-wrap items-center justify-between gap-4 pb-5 mb-6 border-b border-gray-100 dark:border-gray-800">
             <div>
                 <h2 class="text-xl font-bold text-gray-800 dark:text-white">افزودن کاربر جدید به سیستم</h2>
-                <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">مشخصات و سطح دسترسی کاربر جدید را وارد کنید.</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">مشخصات، سطح دسترسی و پلن اولیه کاربر جدید را تنظیم کنید.</p>
             </div>
             <a href="{% url 'dashboard' %}" class="px-4 py-2 rounded-xl border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 transition-colors">
                 بازگشت به داشبورد
@@ -20,10 +46,16 @@
         </div>
 
         <!-- فرم ارسال اطلاعات -->
-        <form method="POST" action="{% url 'new_user' %}" class="space-y-5" x-data="{ userType: 'regular' }">
+        <form method="POST" action="{% url 'new_user' %}" class="space-y-5" x-data="{ userType: 'regular', assignPlan: true }">
             {% csrf_token %}
 
-            <!-- نوع کاربر: اگر ادمین باشد منوی انتخاب نمایش داده می‌شود، اگر فروشنده باشد مقدار ثابت کاربر عادی ارسال می‌شود -->
+            <!-- فیلدهای مخفی پلن‌ساز -->
+            <input type="hidden" name="tier" id="nu-input-tier" value="">
+            <input type="hidden" name="volume_gb" id="nu-input-volume" value="50">
+            <input type="hidden" name="duration_days" id="nu-input-duration" value="30">
+            <input type="hidden" name="max_devices" id="nu-input-devices" value="1">
+
+            <!-- نوع کاربر -->
             {% if is_admin %}
                 <div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
@@ -45,57 +77,129 @@
                 </div>
             {% endif %}
 
-            <!-- نام کاربری -->
-            <div>
-                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                    نام کاربری <span class="text-red-500">*</span>
-                </label>
-                <input type="text" name="username" required placeholder="username"
-                    class="h-11 w-full rounded-[10px] border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
+            <!-- نام کاربری و کلمه عبور -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                        نام کاربری <span class="text-red-500">*</span>
+                    </label>
+                    <input type="text" name="username" required placeholder="username"
+                        class="h-11 w-full rounded-[10px] border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                        کلمه عبور <span class="text-red-500">*</span>
+                    </label>
+                    <input type="password" name="password" required placeholder="••••••••"
+                        class="h-11 w-full rounded-[10px] border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
+                </div>
             </div>
 
-            <!-- کلمه عبور -->
-            <div>
-                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                    کلمه عبور <span class="text-red-500">*</span>
-                </label>
-                <input type="password" name="password" required placeholder="••••••••"
-                    class="h-11 w-full rounded-[10px] border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
-            </div>
-
-            <!-- شماره همراه -->
             <div>
                 <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">شماره همراه</label>
-                <input type="text" name="phone_number" placeholder="09123456789"
-                    class="h-11 w-full rounded-[10px] border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90 text-left dir-ltr">
+                <input type="text" name="phone_number" placeholder="09123456789" dir="ltr"
+                    class="h-11 w-full rounded-[10px] border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90 text-left">
             </div>
 
-            <!-- فیلد کد معرف (فقط برای ادمین در صورت انتخاب نوع فروشنده/ادمین نمایش داده می‌شود) -->
+            <!-- فیلد کد معرف (فقط برای ادمین در صورت انتخاب فروشنده/ادمین) -->
             {% if is_admin %}
-            <div x-show="userType === 'seller' || userType === 'admin'" class="space-y-1.5">
-                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <div x-show="userType === 'seller' || userType === 'admin'" x-cloak class="space-y-1">
+                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                     کد معرف / Promo Code <span class="text-red-500">*</span>
                 </label>
-                <input type="text" name="promo_code" placeholder="مثال: MK100 یا ADMIN_CODE"
-                    class="h-11 w-full rounded-[10px] border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90 text-left dir-ltr">
-                <p class="text-xs text-gray-500 dark:text-gray-400">این کد به عنوان شناسه اختصاصی مارکتر برای این کاربر ثبت خواهد شد.</p>
+                <input type="text" name="promo_code" placeholder="مثال: MK100 یا ADMIN_CODE" dir="ltr"
+                    class="h-11 w-full rounded-[10px] border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90 text-left">
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">این کد به عنوان شناسه اختصاصی مارکتر برای این کاربر ثبت خواهد شد.</p>
             </div>
             {% endif %}
 
-            <!-- فیلدهای مخصوص کاربر عادی (برای فروشنده همیشه نمایش داده می‌شود، برای ادمین به شرط انتخاب regular) -->
-            <div {% if is_admin %}x-show="userType === 'regular'"{% endif %} class="space-y-5 pt-3 border-t border-gray-100 dark:border-gray-800">
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">انتخاب پلن</label>
-                    <select name="plan_id"
-                        class="h-11 w-full rounded-[10px] border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-800 shadow-theme-xs outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white/90">
-                        <option value="">-- انتخاب پلن سرویس --</option>
-                        {% for plan in available_plans %}
-                            <option value="{{ plan.id }}">{{ plan.name }} ({{ plan.volume_gb }} گیگ {{ plan.duration_days }} روز)</option>
-                        {% endfor %}
-                    </select>
+            <!-- بخش اختصاصی کاربر عادی (پلن‌ساز داینامیک) -->
+            <div {% if is_admin %}x-show="userType === 'regular'"{% endif %} class="space-y-5 pt-4 border-t border-gray-100 dark:border-gray-800">
+
+                <!-- سوییچ فعال‌سازی پلن اولیه -->
+                <div class="flex items-center justify-between">
+                    <label class="inline-flex items-center gap-2.5 cursor-pointer">
+                        <input type="checkbox" name="assign_plan" value="true" x-model="assignPlan"
+                               class="w-4 h-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800">
+                        <span class="text-sm font-semibold text-gray-800 dark:text-white">فعالسازی پلن اولیه برای این کاربر</span>
+                    </label>
                 </div>
 
-                <div class="flex items-center gap-3">
+                <!-- بدنه پلن‌ساز -->
+                <div x-show="assignPlan" x-cloak class="space-y-4">
+                    <div id="nu-loading" class="rounded-xl border border-gray-200 bg-gray-50 p-4 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
+                        در حال بارگذاری تنظیمات پلن‌ها...
+                    </div>
+                    <div id="nu-error" class="hidden rounded-xl border border-red-300 bg-red-50 p-4 text-center text-sm text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400"></div>
+
+                    <div id="nu-builder" class="hidden space-y-4">
+                        <!-- ۱. کارت‌های سطح پلن -->
+                        <div id="nu-tiers" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+
+                        <!-- ۲. اسلایدرها -->
+                        <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 space-y-4 dark:border-gray-700 dark:bg-gray-800">
+                            <!-- حجم -->
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-medium text-gray-700 dark:text-gray-300">
+                                        حجم بسته: <strong id="nu-vol-display" class="text-brand-600 dark:text-brand-400 text-sm">50 گیگابایت</strong>
+                                    </span>
+                                    <label id="nu-vol-unlim-wrap" class="inline-flex items-center gap-1.5 cursor-pointer text-xs text-gray-600 dark:text-gray-300">
+                                        <input type="checkbox" id="nu-vol-unlim"
+                                               class="w-4 h-4 rounded border-gray-300 text-brand-500 dark:border-gray-700 dark:bg-gray-900">
+                                        <span>نامحدود</span>
+                                    </label>
+                                </div>
+                                <input type="range" id="nu-vol-slider" min="10" max="200" step="10" value="50" class="ai-settings-range">
+                            </div>
+
+                            <!-- مدت زمان -->
+                            <div class="pt-3 border-t border-gray-200 dark:border-gray-700">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-medium text-gray-700 dark:text-gray-300">
+                                        مدت زمان: <strong id="nu-dur-display" class="text-brand-600 dark:text-brand-400 text-sm">30 روز</strong>
+                                    </span>
+                                    <label id="nu-dur-unlim-wrap" class="inline-flex items-center gap-1.5 cursor-pointer text-xs text-gray-600 dark:text-gray-300">
+                                        <input type="checkbox" id="nu-dur-unlim"
+                                               class="w-4 h-4 rounded border-gray-300 text-brand-500 dark:border-gray-700 dark:bg-gray-900">
+                                        <span>نامحدود</span>
+                                    </label>
+                                </div>
+                                <input type="range" id="nu-dur-slider" min="7" max="120" step="1" value="30" class="ai-settings-range">
+                                <div id="nu-unlim-warning" class="hidden mt-2 rounded-lg border border-amber-500 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-600 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-400">
+                                    حداکثر مدت‌زمان برای حجم نامحدود <span id="nu-max-unlim-days">30</span> روز است.
+                                </div>
+                            </div>
+
+                            <!-- تعداد دستگاه -->
+                            <div class="pt-3 border-t border-gray-200 dark:border-gray-700">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-medium text-gray-700 dark:text-gray-300">
+                                        تعداد دستگاه همزمان: <strong id="nu-dev-display" class="text-brand-600 dark:text-brand-400 text-sm">1 دستگاه</strong>
+                                    </span>
+                                </div>
+                                <input type="range" id="nu-dev-slider" min="1" max="10" step="1" value="1" class="ai-settings-range">
+                            </div>
+                        </div>
+
+                        <!-- ۳. خلاصه و مبلغ قابل کسر از کیف پول -->
+                        <div class="rounded-xl border border-brand-500 bg-brand-50/60 p-4 text-center dark:border-brand-500/20 dark:bg-gray-800">
+                            <div id="nu-summary" class="text-xs font-semibold text-gray-700 dark:text-gray-200 mb-2"></div>
+                            <div id="nu-discount-row" class="hidden flex items-center justify-center gap-2 mb-1.5">
+                                <span id="nu-discount-badge" class="rounded-full bg-green-50 border border-green-100 px-2.5 py-0.5 text-[11px] font-bold text-green-700 dark:border-green-500/20 dark:bg-green-500/15 dark:text-green-400"></span>
+                                <span id="nu-original-price" class="nu-price-strike text-xs text-gray-400"></span>
+                            </div>
+                            <div class="text-lg font-bold text-brand-600 dark:text-brand-400">
+                                <span id="nu-final-price">0</span>
+                                <span class="text-xs font-normal text-gray-500 dark:text-gray-400">تومان (کسر از کیف پول)</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- دسترسی به داشبورد -->
+                <div class="flex items-center gap-3 pt-2">
                     <input type="checkbox" name="has_dashboard_access" id="dashboard_access" value="true" checked
                         class="w-4 h-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-800">
                     <label for="dashboard_access" class="text-sm font-medium text-gray-700 dark:text-gray-300 cursor-pointer">
@@ -111,7 +215,7 @@
                     انصراف
                 </a>
                 <button type="submit"
-                    class="px-6 py-2.5 rounded-xl bg-brand-500 text-white text-sm font-medium hover:bg-brand-600 transition-all shadow-sm">
+                    class="px-6 py-2.5 rounded-xl bg-brand-500 text-white text-sm font-medium hover:bg-brand-600 transition-all shadow-theme-xs cursor-pointer">
                     ثبت و ایجاد کاربر جدید
                 </button>
             </div>
@@ -119,4 +223,196 @@
         </form>
     </div>
 </div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const CONFIG_URL = "{% url 'plan_builder_config' %}";
+    let configData = null;
+    let selectedTier = null;
+
+    const elLoading = document.getElementById("nu-loading");
+    const elError = document.getElementById("nu-error");
+    const elBuilder = document.getElementById("nu-builder");
+    const elTiers = document.getElementById("nu-tiers");
+
+    const volSlider = document.getElementById("nu-vol-slider");
+    const volDisplay = document.getElementById("nu-vol-display");
+    const volUnlim = document.getElementById("nu-vol-unlim");
+    const volUnlimWrap = document.getElementById("nu-vol-unlim-wrap");
+
+    const durSlider = document.getElementById("nu-dur-slider");
+    const durDisplay = document.getElementById("nu-dur-display");
+    const durUnlim = document.getElementById("nu-dur-unlim");
+    const durUnlimWrap = document.getElementById("nu-dur-unlim-wrap");
+    const unlimWarning = document.getElementById("nu-unlim-warning");
+    const maxUnlimDaysSpan = document.getElementById("nu-max-unlim-days");
+
+    const devSlider = document.getElementById("nu-dev-slider");
+    const devDisplay = document.getElementById("nu-dev-display");
+
+    const summaryEl = document.getElementById("nu-summary");
+    const discountRow = document.getElementById("nu-discount-row");
+    const discountBadge = document.getElementById("nu-discount-badge");
+    const originalPriceEl = document.getElementById("nu-original-price");
+    const finalPriceEl = document.getElementById("nu-final-price");
+
+    const inputTier = document.getElementById("nu-input-tier");
+    const inputVolume = document.getElementById("nu-input-volume");
+    const inputDuration = document.getElementById("nu-input-duration");
+    const inputDevices = document.getElementById("nu-input-devices");
+
+    function formatNum(n) {
+        return Math.round(n).toLocaleString("fa-IR");
+    }
+
+    function updateRangeProgress(slider) {
+        const min = parseFloat(slider.min) || 0;
+        const max = parseFloat(slider.max) || 100;
+        const val = parseFloat(slider.value) || min;
+        const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+        slider.style.setProperty("--range-progress", `${pct}%`);
+    }
+
+    function selectTier(tier) {
+        selectedTier = tier;
+        inputTier.value = tier.slug;
+
+        document.querySelectorAll(".nu-tier-card").forEach(card => {
+            card.classList.toggle("tier-card-active", card.dataset.slug === tier.slug);
+        });
+
+        volUnlimWrap.style.display = tier.allow_unlimited_volume ? "inline-flex" : "none";
+        if (!tier.allow_unlimited_volume) volUnlim.checked = false;
+
+        durUnlimWrap.style.display = tier.allow_unlimited_duration ? "inline-flex" : "none";
+        if (!tier.allow_unlimited_duration) durUnlim.checked = false;
+
+        updateUI();
+    }
+
+    function updateUI() {
+        if (!selectedTier || !configData) return;
+
+        const limits = configData.limits;
+        const isUnlimVol = volUnlim.checked;
+
+        volSlider.disabled = isUnlimVol;
+        volSlider.style.opacity = isUnlimVol ? "0.4" : "1";
+        volDisplay.textContent = isUnlimVol ? "نامحدود" : `${volSlider.value} گیگابایت`;
+
+        if (isUnlimVol) {
+            const maxDays = selectedTier.unlimited_volume_max_days || 30;
+            durUnlim.checked = false;
+            durUnlim.disabled = true;
+            durSlider.max = maxDays;
+            if (parseInt(durSlider.value, 10) > maxDays) durSlider.value = maxDays;
+            maxUnlimDaysSpan.textContent = maxDays;
+            unlimWarning.classList.remove("hidden");
+        } else {
+            durUnlim.disabled = false;
+            durSlider.max = limits.max_duration_days;
+            unlimWarning.classList.add("hidden");
+        }
+
+        const isUnlimDur = durUnlim.checked;
+        durSlider.disabled = isUnlimDur;
+        durSlider.style.opacity = isUnlimDur ? "0.4" : "1";
+        durDisplay.textContent = isUnlimDur ? "نامحدود" : `${durSlider.value} روز`;
+
+        const devices = parseInt(devSlider.value, 10);
+        devDisplay.textContent = `${devices} دستگاه`;
+
+        updateRangeProgress(volSlider);
+        updateRangeProgress(durSlider);
+        updateRangeProgress(devSlider);
+
+        const volGb = isUnlimVol ? 0 : parseInt(volSlider.value, 10);
+        const durDays = isUnlimDur ? 0 : parseInt(durSlider.value, 10);
+
+        inputVolume.value = volGb;
+        inputDuration.value = durDays;
+        inputDevices.value = devices;
+
+        const volCost = isUnlimVol ? selectedTier.unlimited_volume_price : (volGb * selectedTier.price_per_gb);
+        const durCost = isUnlimDur ? selectedTier.unlimited_duration_price : (durDays * selectedTier.price_per_day);
+        const devCost = Math.max(0, devices - 1) * selectedTier.price_per_extra_device;
+        const originalPrice = selectedTier.base_price + volCost + durCost + devCost;
+
+        const discountRate = configData.user_discount ? configData.user_discount.rate : 0;
+        const finalPrice = Math.max(0, originalPrice - (originalPrice * discountRate) / 100);
+
+        if (discountRate > 0) {
+            discountRow.classList.remove("hidden");
+            discountBadge.textContent = `${discountRate}% تخفیف`;
+            originalPriceEl.textContent = `${formatNum(originalPrice)} تومان`;
+        } else {
+            discountRow.classList.add("hidden");
+        }
+
+        finalPriceEl.textContent = formatNum(finalPrice);
+
+        const volText = isUnlimVol ? "نامحدود" : `${volGb} گیگابایت`;
+        const durText = isUnlimDur ? "نامحدود" : `${durDays} روز`;
+        summaryEl.textContent = `پلن: ${selectedTier.name} • حجم: ${volText} • مدت: ${durText} • ${devices} دستگاه`;
+    }
+
+    fetch(CONFIG_URL, { credentials: "same-origin" })
+        .then(res => {
+            if (!res.ok) throw new Error("خطا در دریافت تنظیمات پلن.");
+            return res.json();
+        })
+        .then(data => {
+            configData = data;
+            if (!data.tiers || data.tiers.length === 0) {
+                elLoading.classList.add("hidden");
+                elError.textContent = "هیچ سطح پلن فعالی ثبت نشده است.";
+                elError.classList.remove("hidden");
+                return;
+            }
+
+            const l = data.limits;
+            volSlider.min = l.min_volume_gb;
+            volSlider.max = l.max_volume_gb;
+            volSlider.step = l.volume_step_gb || 10;
+            volSlider.value = Math.min(Math.max(50, l.min_volume_gb), l.max_volume_gb);
+
+            durSlider.min = l.min_duration_days;
+            durSlider.max = l.max_duration_days;
+            durSlider.value = Math.min(Math.max(30, l.min_duration_days), l.max_duration_days);
+
+            devSlider.min = l.min_devices;
+            devSlider.max = l.max_devices;
+            devSlider.value = l.min_devices;
+
+            elTiers.innerHTML = "";
+            data.tiers.forEach(tier => {
+                const card = document.createElement("div");
+                card.className = "nu-tier-card cursor-pointer rounded-xl border border-gray-200 bg-white p-3 text-center transition-all hover:shadow-theme-sm dark:border-gray-700 dark:bg-gray-800";
+                card.dataset.slug = tier.slug;
+                card.innerHTML = `
+                    <div class="text-sm font-bold text-gray-800 dark:text-white">${tier.name}</div>
+                    <div class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">${tier.description || ''}</div>
+                `;
+                card.addEventListener("click", () => selectTier(tier));
+                elTiers.appendChild(card);
+            });
+
+            const defaultTier = data.tiers.find(t => t.is_popular) || data.tiers[0];
+            selectTier(defaultTier);
+
+            elLoading.classList.add("hidden");
+            elBuilder.classList.remove("hidden");
+        })
+        .catch(err => {
+            elLoading.classList.add("hidden");
+            elError.textContent = err.message;
+            elError.classList.remove("hidden");
+        });
+
+    [volSlider, durSlider, devSlider, volUnlim, durUnlim].forEach(el => {
+        el.addEventListener("input", updateUI);
+        el.addEventListener("change", updateUI);
+    });
+});
+</script>
 {% endblock %}

@@ -1,33 +1,716 @@
+{# main/templates/home_section_plan.html #}
 {% load i18n %}
 
-<div class="swiper mySwiper">
-    <div class="swiper-wrapper">
-        {% for plan in MainPL %}
-            <div class="swiper-slide">
-                <div class="swiper-plan-card">
-                    <h3>{{ plan.title }}</h3>
-                    <div class="plan-desc">
-                        {{ plan.description|safe }}
-                    </div>
-                    <div class="card-footer-section">
-                        {% if plan.old_price %}
-                            <span class="plan-price" style="text-decoration: line-through 5px #ffffffb2;">{{ plan.old_price|floatformat:0 }} {% trans 'toman' %}</span>
-                        {% endif %}
-                        <span class="plan-price">{{ plan.price|floatformat:0 }} {% trans 'toman' %}</span>
-
-                        <form action="{% url 'checkout' plan.pk %}" method="POST">
-                            {% csrf_token %}
-                            <button type="submit" class="plan-btn">
-                                {% trans 'Choose plan' %}
-                            </button>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        {% endfor %}
+<section id="custom-plan-builder" class="cpb-wrapper" style="margin: auto">
+    <div class="cpb-header">
+        <h2>{% trans "Build Your Custom Plan" %}</h2>
+        <p>{% trans "Select your tier, customize volume, duration, and devices with instant pricing." %}</p>
     </div>
 
-    <div class="swiper-pagination"></div>
-    <div class="swiper-button-next"></div>
-    <div class="swiper-button-prev"></div>
-</div>
+    <!-- Loading State -->
+    <div id="cpb-loading" class="cpb-loading">
+        <span>{% trans "Loading plans..." %}</span>
+    </div>
+
+    <!-- Error State -->
+    <div id="cpb-error" class="cpb-error" style="display: none;"></div>
+
+    <!-- Main Builder Content -->
+    <div id="cpb-content" style="display: none;">
+        <!-- 1. Tier Selection -->
+        <div id="cpb-tiers" class="cpb-tiers-grid"></div>
+
+        <!-- 2. Sliders -->
+        <div class="cpb-sliders-box">
+            <!-- Volume Slider -->
+            <div class="cpb-control-group">
+                <div class="cpb-control-top">
+                    <label class="cpb-label">
+                        {% trans "Volume" %}: <strong id="cpb-vol-display" class="cpb-gold">50 GB</strong>
+                    </label>
+                    <label id="cpb-vol-unlimited-wrap" class="cpb-switch-label">
+                        <input type="checkbox" id="cpb-vol-unlimited">
+                        <span class="cpb-switch-slider"></span>
+                        <span class="cpb-switch-text">{% trans "Unlimited" %}</span>
+                    </label>
+                </div>
+                <input type="range" id="cpb-vol-slider" class="cpb-range" min="10" max="200" step="10" value="50">
+                <div class="cpb-range-bounds">
+                    <span id="cpb-vol-min">10 GB</span>
+                    <span id="cpb-vol-max">200 GB</span>
+                </div>
+            </div>
+
+            <!-- Duration Slider -->
+            <div class="cpb-control-group">
+                <div class="cpb-control-top">
+                    <label class="cpb-label">
+                        {% trans "Duration" %}: <strong id="cpb-dur-display" class="cpb-gold">30 Days</strong>
+                    </label>
+                    <label id="cpb-dur-unlimited-wrap" class="cpb-switch-label">
+                        <input type="checkbox" id="cpb-dur-unlimited">
+                        <span class="cpb-switch-slider"></span>
+                        <span class="cpb-switch-text">{% trans "Unlimited" %}</span>
+                    </label>
+                </div>
+                <input type="range" id="cpb-dur-slider" class="cpb-range" min="7" max="120" step="1" value="30">
+                <div class="cpb-range-bounds">
+                    <span id="cpb-dur-min">7 Days</span>
+                    <span id="cpb-dur-max">120 Days</span>
+                </div>
+                <div id="cpb-unlimited-warning" class="cpb-warning" style="display: none;">
+                    {% trans "Maximum duration for Unlimited Volume plans is" %} <span id="cpb-max-unlim-days">30</span> {% trans "days." %}
+                </div>
+            </div>
+
+            <!-- Devices Slider -->
+            <div class="cpb-control-group">
+                <div class="cpb-control-top">
+                    <label class="cpb-label">
+                        {% trans "Concurrent Devices" %}: <strong id="cpb-dev-display" class="cpb-gold">1 Device</strong>
+                    </label>
+                </div>
+                <input type="range" id="cpb-dev-slider" class="cpb-range" min="1" max="10" step="1" value="1">
+                <div class="cpb-range-bounds">
+                    <span id="cpb-dev-min">1</span>
+                    <span id="cpb-dev-max">10</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. Summary & Price Box -->
+        <div class="cpb-checkout-box">
+            <div id="cpb-summary-bar" class="cpb-summary-bar">
+                Plan: Basic • Volume: 50 GB • Duration: 30 Days • 1 Device
+            </div>
+
+            <div class="cpb-price-area">
+                <!-- Discount Badge & Original Price (shown only if user has discount) -->
+                <div id="cpb-discount-row" class="cpb-discount-row" style="display: none;">
+                    <span id="cpb-discount-badge" class="cpb-discount-badge"></span>
+                    <span id="cpb-original-price" class="cpb-original-price"></span>
+                </div>
+
+                <!-- Final Price -->
+                <div class="cpb-final-price-row">
+                    <span class="cpb-final-label">{% trans "Total Price:" %}</span>
+                    <span class="cpb-final-amount">
+                        <strong id="cpb-final-price">0</strong> <small>{% trans "Toman" %}</small>
+                    </span>
+                </div>
+            </div>
+
+            <div id="cpb-action-msg" class="cpb-action-msg" style="display: none;"></div>
+
+            <button type="button" id="cpb-buy-btn" class="cpb-buy-btn">
+                {% if user.is_authenticated %}
+                    {% trans "Buy / Select Plan" %}
+                {% else %}
+                    {% trans "Login to Buy Plan" %}
+                {% endif %}
+            </button>
+        </div>
+    </div>
+</section>
+
+<style>
+    .cpb-wrapper {
+        max-width: 860px;
+        margin: 2rem auto;
+        padding: 2rem 1.5rem;
+        background: rgba(255, 255, 255, 0.03);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 18px;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+        color: #ffffff;
+    }
+
+    .cpb-header {
+        text-align: center;
+        margin-bottom: 1.8rem;
+    }
+
+    .cpb-header h2 {
+        margin: 0 0 0.5rem 0;
+        font-size: 1.7rem;
+        color: #dfb15b !important;
+    }
+
+    .cpb-header p {
+        margin: 0;
+        font-size: 0.95rem;
+        color: rgba(255, 255, 255, 0.75) !important;
+        text-align: center;
+    }
+
+    .cpb-loading, .cpb-error {
+        text-align: center;
+        padding: 2rem;
+        font-size: 1rem;
+        color: rgba(255, 255, 255, 0.8);
+    }
+
+    .cpb-error {
+        color: #ff6b6b;
+    }
+
+    /* Tier Cards */
+    .cpb-tiers-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 1rem;
+        margin-bottom: 1.8rem;
+    }
+
+    .cpb-tier-card {
+        position: relative;
+        padding: 1.25rem 1rem;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 14px;
+        cursor: pointer;
+        transition: all 0.25s ease;
+        text-align: center;
+    }
+
+    .cpb-tier-card:hover {
+        background: rgba(255, 255, 255, 0.07);
+        border-color: rgba(223, 177, 91, 0.45);
+        transform: translateY(-2px);
+    }
+
+    .cpb-tier-card.active {
+        background: rgba(223, 177, 91, 0.12);
+        border-color: #dfb15b;
+        box-shadow: 0 0 20px rgba(223, 177, 91, 0.2);
+    }
+
+    .cpb-tier-badge {
+        position: absolute;
+        top: -10px;
+        right: 12px;
+        background: #dfb15b;
+        color: #1e242b;
+        font-size: 0.7rem;
+        font-weight: 800;
+        padding: 2px 10px;
+        border-radius: 20px;
+        text-transform: uppercase;
+    }
+
+    .cpb-tier-name {
+        font-size: 1.2rem;
+        font-weight: 700;
+        color: #ffffff;
+        margin-bottom: 0.4rem;
+    }
+
+    .cpb-tier-desc {
+        font-size: 0.82rem;
+        color: rgba(255, 255, 255, 0.7);
+        line-height: 1.5;
+    }
+
+    /* Sliders */
+    .cpb-sliders-box {
+        display: flex;
+        flex-direction: column;
+        gap: 1.4rem;
+        margin-bottom: 1.8rem;
+    }
+
+    .cpb-control-group {
+        background: rgba(0, 0, 0, 0.18);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 12px;
+        padding: 1rem 1.2rem;
+    }
+
+    .cpb-control-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.8rem;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    .cpb-label {
+        font-size: 0.95rem;
+        color: #ffffff;
+        margin: 0;
+    }
+
+    .cpb-gold {
+        color: #dfb15b;
+        font-size: 1.05rem;
+    }
+
+    .cpb-range {
+        width: 100%;
+        height: 6px;
+        -webkit-appearance: none;
+        appearance: none;
+        background: rgba(255, 255, 255, 0.15);
+        border-radius: 5px;
+        outline: none;
+        cursor: pointer;
+    }
+
+    .cpb-range::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: #dfb15b;
+        border: 2px solid #1e242b;
+        cursor: pointer;
+        box-shadow: 0 0 10px rgba(223, 177, 91, 0.6);
+    }
+
+    .cpb-range:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+    }
+
+    .cpb-range-bounds {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.78rem;
+        color: rgba(255, 255, 255, 0.55);
+        margin-top: 0.4rem;
+    }
+
+    /* Toggle Switch */
+    .cpb-switch-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        margin: 0;
+        user-select: none;
+    }
+
+    .cpb-switch-label input {
+        display: none;
+    }
+
+    .cpb-switch-slider {
+        position: relative;
+        width: 40px;
+        height: 22px;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 22px;
+        transition: 0.3s;
+    }
+
+    .cpb-switch-slider::before {
+        content: "";
+        position: absolute;
+        width: 16px;
+        height: 16px;
+        left: 3px;
+        top: 3px;
+        background: #ffffff;
+        border-radius: 50%;
+        transition: 0.3s;
+    }
+
+    .cpb-switch-label input:checked + .cpb-switch-slider {
+        background: #dfb15b;
+    }
+
+    .cpb-switch-label input:checked + .cpb-switch-slider::before {
+        transform: translateX(18px);
+        background: #1e242b;
+    }
+
+    .cpb-switch-label input:disabled + .cpb-switch-slider {
+        opacity: 0.35;
+        cursor: not-allowed;
+    }
+
+    .cpb-switch-text {
+        font-size: 0.85rem;
+        color: rgba(255, 255, 255, 0.85);
+    }
+
+    .cpb-warning {
+        margin-top: 0.6rem;
+        padding: 0.45rem 0.75rem;
+        background: rgba(223, 177, 91, 0.14);
+        border-left: 3px solid #dfb15b;
+        border-radius: 6px;
+        font-size: 0.8rem;
+        color: #f6d58e;
+    }
+
+    /* Checkout Box */
+    .cpb-checkout-box {
+        background: rgba(223, 177, 91, 0.07);
+        border: 1px solid rgba(223, 177, 91, 0.35);
+        border-radius: 14px;
+        padding: 1.4rem;
+        text-align: center;
+    }
+
+    .cpb-summary-bar {
+        font-size: 0.92rem;
+        font-weight: 600;
+        color: #ffffff;
+        padding-bottom: 1rem;
+        margin-bottom: 1rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .cpb-discount-row {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 0.5rem;
+        flex-wrap: wrap;
+    }
+
+    .cpb-discount-badge {
+        background: rgba(46, 204, 113, 0.2);
+        border: 1px solid rgba(46, 204, 113, 0.6);
+        color: #2ecc71;
+        padding: 2px 10px;
+        border-radius: 20px;
+        font-size: 0.8rem;
+        font-weight: 700;
+    }
+
+    .cpb-original-price {
+        text-decoration: line-through;
+        color: rgba(255, 255, 255, 0.5);
+        font-size: 1rem;
+    }
+
+    .cpb-final-price-row {
+        display: flex;
+        justify-content: center;
+        align-items: baseline;
+        gap: 10px;
+        margin-bottom: 1.2rem;
+    }
+
+    .cpb-final-label {
+        font-size: 1rem;
+        color: rgba(255, 255, 255, 0.85);
+    }
+
+    .cpb-final-amount strong {
+        font-size: 1.8rem;
+        color: #dfb15b;
+    }
+
+    .cpb-final-amount small {
+        font-size: 0.9rem;
+        color: rgba(255, 255, 255, 0.75);
+    }
+
+    .cpb-action-msg {
+        margin-bottom: 1rem;
+        font-size: 0.88rem;
+        color: #ff6b6b;
+    }
+
+    .cpb-buy-btn {
+        width: 100%;
+        max-width: 340px;
+        height: 3rem !important;
+        line-height: 3rem !important;
+        padding: 0 1.5rem !important;
+        border-radius: 10px !important;
+        background-color: #dfb15b !important;
+        color: #1e242b !important;
+        font-weight: 800 !important;
+        font-size: 1rem !important;
+        border: none !important;
+        box-shadow: 0 6px 20px rgba(223, 177, 91, 0.3) !important;
+        cursor: pointer;
+        transition: all 0.25s ease;
+    }
+
+    .cpb-buy-btn:hover {
+        background-color: #ffffff !important;
+        color: #1e242b !important;
+        transform: translateY(-2px);
+    }
+
+    .cpb-buy-btn:disabled {
+        opacity: 0.6;
+        cursor: wait;
+    }
+</style>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    {% get_current_language as CURRENT_LANG %}
+    const CURRENT_LANG = "{{ CURRENT_LANG }}";
+    const CONFIG_URL = "{% url 'plan_builder_config' %}";
+    const CREATE_ORDER_URL = "{% url 'create_custom_order' %}";
+    const REGISTER_URL = "{% url 'register' %}";
+    const IS_AUTHENTICATED = {{ user.is_authenticated|yesno:"true,false" }};
+    const CSRF_TOKEN = "{{ csrf_token }}";
+
+    const I18N = {
+        unlimited: "{% trans 'Unlimited'|escapejs %}",
+        gb: "{% trans 'GB'|escapejs %}",
+        days: "{% trans 'Days'|escapejs %}",
+        device: "{% trans 'Device'|escapejs %}",
+        devices: "{% trans 'Devices'|escapejs %}",
+        popular: "{% trans 'Popular'|escapejs %}",
+        toman: "{% trans 'Toman'|escapejs %}",
+        plan: "{% trans 'Plan'|escapejs %}",
+        volume: "{% trans 'Volume'|escapejs %}",
+        duration: "{% trans 'Duration'|escapejs %}",
+        off: "{% trans 'OFF'|escapejs %}",
+        processing: "{% trans 'Processing...'|escapejs %}",
+        noPlans: "{% trans 'No active plans are currently available.'|escapejs %}",
+        loadError: "{% trans 'Failed to load plan configuration.'|escapejs %}",
+        orderError: "{% trans 'Unable to create order.'|escapejs %}"
+    };
+
+    let configData = null;
+    let selectedTier = null;
+
+    const elLoading = document.getElementById("cpb-loading");
+    const elError = document.getElementById("cpb-error");
+    const elContent = document.getElementById("cpb-content");
+    const elTiers = document.getElementById("cpb-tiers");
+
+    const volSlider = document.getElementById("cpb-vol-slider");
+    const volDisplay = document.getElementById("cpb-vol-display");
+    const volUnlim = document.getElementById("cpb-vol-unlimited");
+    const volUnlimWrap = document.getElementById("cpb-vol-unlimited-wrap");
+
+    const durSlider = document.getElementById("cpb-dur-slider");
+    const durDisplay = document.getElementById("cpb-dur-display");
+    const durUnlim = document.getElementById("cpb-dur-unlimited");
+    const durUnlimWrap = document.getElementById("cpb-dur-unlimited-wrap");
+    const durMaxLabel = document.getElementById("cpb-dur-max");
+    const unlimWarning = document.getElementById("cpb-unlimited-warning");
+    const maxUnlimDaysSpan = document.getElementById("cpb-max-unlim-days");
+
+    const devSlider = document.getElementById("cpb-dev-slider");
+    const devDisplay = document.getElementById("cpb-dev-display");
+
+    const summaryBar = document.getElementById("cpb-summary-bar");
+    const discountRow = document.getElementById("cpb-discount-row");
+    const discountBadge = document.getElementById("cpb-discount-badge");
+    const originalPriceEl = document.getElementById("cpb-original-price");
+    const finalPriceEl = document.getElementById("cpb-final-price");
+    const actionMsg = document.getElementById("cpb-action-msg");
+    const buyBtn = document.getElementById("cpb-buy-btn");
+
+    function formatNumber(num) {
+        return Math.round(num).toLocaleString(CURRENT_LANG === "fa" ? "fa-IR" : "en-US");
+    }
+
+    function selectTier(tier) {
+        selectedTier = tier;
+
+        document.querySelectorAll(".cpb-tier-card").forEach(card => {
+            card.classList.toggle("active", card.dataset.slug === tier.slug);
+        });
+
+        if (!tier.allow_unlimited_volume) {
+            volUnlim.checked = false;
+            volUnlimWrap.style.display = "none";
+        } else {
+            volUnlimWrap.style.display = "inline-flex";
+        }
+
+        if (!tier.allow_unlimited_duration) {
+            durUnlim.checked = false;
+            durUnlimWrap.style.display = "none";
+        } else {
+            durUnlimWrap.style.display = "inline-flex";
+        }
+
+        updateStateAndPrice();
+    }
+
+    function updateStateAndPrice() {
+        if (!selectedTier || !configData) return;
+
+        const limits = configData.limits;
+        const isUnlimVol = volUnlim.checked;
+
+        volSlider.disabled = isUnlimVol;
+        volDisplay.textContent = isUnlimVol ? I18N.unlimited : `${volSlider.value} ${I18N.gb}`;
+
+        if (isUnlimVol) {
+            const maxDays = selectedTier.unlimited_volume_max_days || 30;
+            durUnlim.checked = false;
+            durUnlim.disabled = true;
+            durSlider.max = maxDays;
+            if (parseInt(durSlider.value, 10) > maxDays) {
+                durSlider.value = maxDays;
+            }
+            durMaxLabel.textContent = `${maxDays} ${I18N.days}`;
+            maxUnlimDaysSpan.textContent = maxDays;
+            unlimWarning.style.display = "block";
+        } else {
+            durUnlim.disabled = false;
+            durSlider.max = limits.max_duration_days;
+            durMaxLabel.textContent = `${limits.max_duration_days} ${I18N.days}`;
+            unlimWarning.style.display = "none";
+        }
+
+        const isUnlimDur = durUnlim.checked;
+        durSlider.disabled = isUnlimDur;
+        durDisplay.textContent = isUnlimDur ? I18N.unlimited : `${durSlider.value} ${I18N.days}`;
+
+        const devices = parseInt(devSlider.value, 10);
+        devDisplay.textContent = devices === 1 ? `1 ${I18N.device}` : `${devices} ${I18N.devices}`;
+
+        const volGb = isUnlimVol ? 0 : parseInt(volSlider.value, 10);
+        const durDays = isUnlimDur ? 0 : parseInt(durSlider.value, 10);
+
+        const volCost = isUnlimVol ? selectedTier.unlimited_volume_price : (volGb * selectedTier.price_per_gb);
+        const durCost = isUnlimDur ? selectedTier.unlimited_duration_price : (durDays * selectedTier.price_per_day);
+        const devCost = Math.max(0, devices - 1) * selectedTier.price_per_extra_device;
+
+        const originalPrice = selectedTier.base_price + volCost + durCost + devCost;
+
+        const discountRate = configData.user_discount ? configData.user_discount.rate : 0;
+        const discountAmount = (originalPrice * discountRate) / 100;
+        const finalPrice = Math.max(0, originalPrice - discountAmount);
+
+        if (discountRate > 0) {
+            discountRow.style.display = "flex";
+            discountBadge.textContent = `${discountRate}% ${I18N.off}`;
+            originalPriceEl.textContent = `${formatNumber(originalPrice)} ${I18N.toman}`;
+        } else {
+            discountRow.style.display = "none";
+        }
+
+        finalPriceEl.textContent = formatNumber(finalPrice);
+
+        const volText = isUnlimVol ? I18N.unlimited : `${volGb} ${I18N.gb}`;
+        const durText = isUnlimDur ? I18N.unlimited : `${durDays} ${I18N.days}`;
+        const devText = devices === 1 ? `1 ${I18N.device}` : `${devices} ${I18N.devices}`;
+        summaryBar.textContent = `${I18N.plan}: ${selectedTier.name} • ${I18N.volume}: ${volText} • ${I18N.duration}: ${durText} • ${devText}`;
+    }
+
+    fetch(CONFIG_URL, { credentials: "same-origin" })
+        .then(res => {
+            if (!res.ok) throw new Error(I18N.loadError);
+            return res.json();
+        })
+        .then(data => {
+            configData = data;
+            if (!data.tiers || data.tiers.length === 0) {
+                elLoading.style.display = "none";
+                elError.textContent = I18N.noPlans;
+                elError.style.display = "block";
+                return;
+            }
+
+            const l = data.limits;
+            volSlider.min = l.min_volume_gb;
+            volSlider.max = l.max_volume_gb;
+            volSlider.step = l.volume_step_gb || 10;
+            volSlider.value = Math.min(Math.max(50, l.min_volume_gb), l.max_volume_gb);
+            document.getElementById("cpb-vol-min").textContent = `${l.min_volume_gb} ${I18N.gb}`;
+            document.getElementById("cpb-vol-max").textContent = `${l.max_volume_gb} ${I18N.gb}`;
+
+            durSlider.min = l.min_duration_days;
+            durSlider.max = l.max_duration_days;
+            durSlider.value = Math.min(Math.max(30, l.min_duration_days), l.max_duration_days);
+            document.getElementById("cpb-dur-min").textContent = `${l.min_duration_days} ${I18N.days}`;
+            document.getElementById("cpb-dur-max").textContent = `${l.max_duration_days} ${I18N.days}`;
+
+            devSlider.min = l.min_devices;
+            devSlider.max = l.max_devices;
+            devSlider.value = l.min_devices;
+            document.getElementById("cpb-dev-min").textContent = l.min_devices;
+            document.getElementById("cpb-dev-max").textContent = l.max_devices;
+
+            elTiers.innerHTML = "";
+            data.tiers.forEach(tier => {
+                const card = document.createElement("div");
+                card.className = "cpb-tier-card";
+                card.dataset.slug = tier.slug;
+                card.innerHTML = `
+                    ${tier.is_popular ? `<span class="cpb-tier-badge">${I18N.popular}</span>` : ''}
+                    <div class="cpb-tier-name">${tier.name}</div>
+                    <div class="cpb-tier-desc">${tier.description || ''}</div>
+                `;
+                card.addEventListener("click", () => selectTier(tier));
+                elTiers.appendChild(card);
+            });
+
+            const defaultTier = data.tiers.find(t => t.is_popular) || data.tiers[0];
+            selectTier(defaultTier);
+
+            elLoading.style.display = "none";
+            elContent.style.display = "block";
+        })
+        .catch(err => {
+            elLoading.style.display = "none";
+            elError.textContent = err.message;
+            elError.style.display = "block";
+        });
+
+    [volSlider, durSlider, devSlider, volUnlim, durUnlim].forEach(el => {
+        el.addEventListener("input", updateStateAndPrice);
+        el.addEventListener("change", updateStateAndPrice);
+    });
+
+    buyBtn.addEventListener("click", function () {
+        if (!IS_AUTHENTICATED) {
+            window.location.href = REGISTER_URL;
+            return;
+        }
+        if (!selectedTier) return;
+
+        actionMsg.style.display = "none";
+        buyBtn.disabled = true;
+        const originalText = buyBtn.textContent;
+        buyBtn.textContent = I18N.processing;
+
+        const payload = {
+            tier: selectedTier.slug,
+            volume_gb: volUnlim.checked ? 0 : parseInt(volSlider.value, 10),
+            duration_days: durUnlim.checked ? 0 : parseInt(durSlider.value, 10),
+            max_devices: parseInt(devSlider.value, 10),
+            gateway_name: "oxapay"
+        };
+
+        fetch(CREATE_ORDER_URL, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": CSRF_TOKEN
+            },
+            credentials: "same-origin",
+            body: JSON.stringify(payload)
+        })
+        .then(res => res.json().then(data => ({ ok: res.ok, data })))
+        .then(({ ok, data }) => {
+            if (!ok) {
+                throw new Error(data.error || I18N.orderError);
+            }
+            if (data.payment_url) {
+                window.location.href = data.payment_url;
+            } else {
+                window.location.href = `/${CURRENT_LANG}/dashboard`;
+            }
+        })
+        .catch(err => {
+            actionMsg.textContent = err.message;
+            actionMsg.style.display = "block";
+            buyBtn.disabled = false;
+            buyBtn.textContent = originalText;
+        });
+    });
+});
+</script>

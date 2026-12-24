@@ -532,3 +532,63 @@ msgstr "پرداخت ناموفق بود"
 #: .\market\templates\payment_result.html:50
 msgid "Return to Home"
 msgstr "بازگشت به صفحه اصلی"
+
+msgid "Build Your Custom Plan"
+msgstr "ساخت پلن اختصاصی"
+
+msgid "Select your tier, customize volume, duration, and devices with instant pricing."
+msgstr "سطح سرویس، حجم، مدت‌زمان و تعداد دستگاه را انتخاب کنید و قیمت را لحظه‌ای ببینید."
+
+msgid "Loading plans..."
+msgstr "در حال بارگذاری پلن‌ها..."
+
+msgid "Volume"
+msgstr "حجم"
+
+msgid "Duration"
+msgstr "مدت زمان"
+
+msgid "Maximum duration for Unlimited Volume plans is"
+msgstr "حداکثر مدت‌زمان برای بسته‌های حجم نامحدود"
+
+msgid "days."
+msgstr "روز است."
+
+msgid "Concurrent Devices"
+msgstr "تعداد دستگاه همزمان"
+
+msgid "Total Price:"
+msgstr "مبلغ قابل پرداخت:"
+
+msgid "Buy / Select Plan"
+msgstr "خرید / انتخاب پلن"
+
+msgid "Login to Buy Plan"
+msgstr "ورود برای خرید پلن"
+
+msgid "GB"
+msgstr "گیگابایت"
+
+msgid "Device"
+msgstr "دستگاه"
+
+msgid "Devices"
+msgstr "دستگاه"
+
+msgid "Popular"
+msgstr "پیشنهادی"
+
+msgid "OFF"
+msgstr "تخفیف"
+
+msgid "Processing..."
+msgstr "در حال پردازش..."
+
+msgid "No active plans are currently available."
+msgstr "در حال حاضر پلن فعالی وجود ندارد."
+
+msgid "Failed to load plan configuration."
+msgstr "خطا در دریافت اطلاعات پلن‌ها."
+
+msgid "Unable to create order."
+msgstr "خطا در ثبت سفارش."

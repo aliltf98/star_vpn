@@ -1,3 +1,4 @@
+# account/views.py
 import os
 import sys
 import uuid
@@ -24,6 +25,8 @@ from account.security import (
 from market.models import *
 from services.PanelManager import PanelManager
 from services.models import ServiceProfile
+from market.pricing import calculate_custom_plan_price, get_user_discount_info
+from market.services import PaymentProcessingService
 
 
 def register(request):
@@ -427,7 +430,7 @@ def new_user(request):
             # Check wallet credit limit (for sellers or admins with marketer profiles)
             if marketer and selected_plan:
                 projected_balance = marketer.wallet_balance - plan_price
-                if projected_balance < -7000000:
+                if projected_balance < -1000000:
                     messages.error(request, 'Your wallet debt limit has been reached.')
                     return redirect('new_user')
 
@@ -584,15 +587,159 @@ def dashboard_subscription(request):
     context['devices'] = devices_data
     return render(request, 'dashboard/partials/dashboard_subscription.html', context)
 
-
 @login_required
+@transaction.atomic
 def new_service_order(request):
-    plans = MainPlansLayout.objects.all()
+    user = request.user
+    user_profile = getattr(user, 'profile', None)
+    user_type = user_profile.type if user_profile else UserProfile.UserType.REGULAR
+    is_admin = user.is_superuser or user_type == UserProfile.UserType.ADMIN
+    is_seller = (user_type == UserProfile.UserType.SELLER) and hasattr(user, 'marketer_profile')
+    marketer = getattr(user, 'marketer_profile', None)
+
+    # 1. تعیین لیست کاربران قابل انتخاب برای ادمین و فروشنده
+    selectable_users = []
+    if is_admin:
+        selectable_users = User.objects.all().order_by('-date_joined')
+    elif is_seller:
+        referred_ids = marketer.referred_users.values_list('profile_id', flat=True)
+        selectable_users = User.objects.filter(Q(id=user.id) | Q(id__in=referred_ids)).order_by('-date_joined')
+
+    # تعیین کاربر هدف (اگر از دکمه تمدید در جداول آمده باشد)
+    target_user_id = request.POST.get('target_user_id') or request.GET.get('user_id')
+    target_user = user
+    if target_user_id and (is_admin or is_seller):
+        candidate = User.objects.filter(id=target_user_id).first()
+        if candidate:
+            if is_admin or candidate == user or marketer.referred_users.filter(profile=candidate).exists():
+                target_user = candidate
+
+    # 2. پردازش ثبت سفارش (POST)
+    if request.method == 'POST':
+        tier_slug = request.POST.get('tier')
+        volume_gb = request.POST.get('volume_gb', 0)
+        duration_days = request.POST.get('duration_days', 30)
+        max_devices = request.POST.get('max_devices', 1)
+        payment_method = request.POST.get('payment_method', 'zarinpal')
+
+        try:
+            tier = PlanTier.objects.get(slug=tier_slug, is_active=True)
+            pricing = calculate_custom_plan_price(
+                tier=tier,
+                volume_gb=int(volume_gb),
+                duration_days=int(duration_days),
+                max_devices=int(max_devices),
+                user=user,  # تخفیف بر اساس خریدار (فروشنده یا کاربر دارای معرف)
+            )
+        except Exception as e:
+            messages.error(request, f"خطا در مشخصات پلن: {e}")
+            return redirect(f"{request.path}?user_id={target_user.id}")
+
+        final_amount = pricing['final_price']
+        is_first_order = not Order.objects.filter(
+            user=target_user, status=Order.StatusChoices.COMPLETED
+        ).exists()
+
+        # حالت الف: ثبت رایگان / هدیه مدیریت (فقط ادمین)
+        if payment_method == 'admin_free' and is_admin:
+            order = Order.objects.create(
+                user=target_user,
+                tier=tier,
+                volume_gb=pricing['volume_gb'],
+                duration_days=pricing['duration_days'],
+                max_devices=pricing['max_devices'],
+                plan_summary=pricing['summary'],
+                plan_price=pricing['original_price'],
+                discount_amount=pricing['original_price'],
+                final_amount=0,
+                is_first_order=is_first_order,
+                status=Order.StatusChoices.PENDING,
+                gateway_name=Order.GatewayChoices.MARKET,
+                admin_note=f"Activated for free by admin ({user.username})",
+            )
+            PaymentProcessingService.process_successful_order(order, ref_id=f"FREE-{uuid.uuid4().hex[:8].upper()}")
+            messages.success(request, f"پلن جدید برای کاربر {target_user.username} به‌صورت رایگان فعال شد.")
+            return redirect('dashboard')
+
+        # حالت ب: پرداخت آنی از کیف پول (ادمین یا فروشنده با سقف بدهی -1,000,000 تومان)
+        if payment_method == 'wallet' and marketer:
+            projected_balance = marketer.wallet_balance - final_amount
+            if projected_balance < -1000000:
+                messages.error(
+                    request,
+                    f"موجودی کافی نیست. سقف بدهی مجاز کیف پول -1,000,000 تومان است (موجودی فعلی: {marketer.wallet_balance:,} تومان)."
+                )
+                return redirect(f"{request.path}?user_id={target_user.id}")
+
+            order = Order.objects.create(
+                user=target_user,
+                tier=tier,
+                volume_gb=pricing['volume_gb'],
+                duration_days=pricing['duration_days'],
+                max_devices=pricing['max_devices'],
+                plan_summary=pricing['summary'],
+                plan_price=pricing['original_price'],
+                discount_amount=pricing['discount_amount'],
+                final_amount=final_amount,
+                is_first_order=is_first_order,
+                status=Order.StatusChoices.PENDING,
+                gateway_name=Order.GatewayChoices.MARKET,
+            )
+            marketer.wallet_balance -= final_amount
+            marketer.save()
+
+            PaymentProcessingService.process_successful_order(order, ref_id=f"WLT-{uuid.uuid4().hex[:8].upper()}")
+            messages.success(
+                request,
+                f"سفارش برای {target_user.username} با موفقیت فعال شد و مبلغ {final_amount:,} تومان از کیف پول کسر گردید."
+            )
+            return redirect('dashboard')
+
+        # حالت ج: پرداخت آنلاین با زرین‌پال
+        order = Order.objects.create(
+            user=target_user,
+            tier=tier,
+            volume_gb=pricing['volume_gb'],
+            duration_days=pricing['duration_days'],
+            max_devices=pricing['max_devices'],
+            plan_summary=pricing['summary'],
+            plan_price=pricing['original_price'],
+            discount_amount=pricing['discount_amount'],
+            final_amount=final_amount,
+            is_first_order=is_first_order,
+            status=Order.StatusChoices.PENDING,
+            gateway_name=Order.GatewayChoices.ZARINPAL,
+        )
+        sample_authority = f"AUTH_{order.id.hex[:10]}"
+        order.authority = sample_authority
+        order.save()
+        return redirect(f"/fa/callback/?Authority={sample_authority}&Status=OK")
+
+    # 3. دریافت وضعیت فعلی کاربر هدف از مرزبان برای پیش‌نمایش تمدید
+    current_data_gb = 0
+    current_remaining_days = 0
+    now_ts = int(time.time())
+    panel_info = PanelManager.get_user_info(target_user.username)
+    if panel_info and isinstance(panel_info, dict):
+        used_bytes = panel_info.get('used_traffic', 0) or 0
+        limit_bytes = panel_info.get('data_limit', 0) or 0
+        remaining_bytes = max(0, limit_bytes - used_bytes)
+        current_data_gb = round(remaining_bytes / (1024 ** 3), 2)
+
+        expire_ts = panel_info.get('expire') or 0
+        if expire_ts > now_ts:
+            current_remaining_days = int((expire_ts - now_ts + 86399) // 86400)
+
     context = {
-        'available_plans': plans
+        'is_admin': is_admin,
+        'is_seller': is_seller,
+        'marketer': marketer,
+        'selectable_users': selectable_users,
+        'target_user': target_user,
+        'current_data_gb': current_data_gb,
+        'current_remaining_days': current_remaining_days,
     }
     return render(request, 'dashboard/partials/new_service_order.html', context)
-
 
 @login_required
 @transaction.atomic

@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib import messages
-from .models import Order, MarketerProfile, Commission, PayoutRequest, UserSubscription
+from .models import *
 from .services import PaymentProcessingService
 
 
@@ -51,3 +51,18 @@ class PayoutRequestAdmin(admin.ModelAdmin):
 @admin.register(UserSubscription)
 class UserSubscriptionAdmin(admin.ModelAdmin):
     list_display = ('user', 'plan', 'expire_date', 'total_volume_gb', 'is_active')
+
+@admin.register(PlanTier)
+class PlanTierAdmin(admin.ModelAdmin):
+    list_display = (
+        'name', 'is_active', 'is_popular', 'base_price',
+        'price_per_gb', 'price_per_day', 'unlimited_volume_price',
+        'unlimited_volume_max_days', 'sort_order'
+    )
+    list_editable = ('is_active', 'is_popular', 'sort_order')
+    prepopulated_fields = {'slug': ('name',)}
+
+@admin.register(PlanBuilderSettings)
+class PlanBuilderSettingsAdmin(admin.ModelAdmin):
+    list_display = ('min_volume_gb', 'max_volume_gb', 'min_duration_days', 'max_duration_days', 'min_devices',
+                    'max_devices')
